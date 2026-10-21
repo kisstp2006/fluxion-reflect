@@ -2,7 +2,7 @@
 
 .{
     .name = .fluxion_reflect,
-    .version = "0.2.1",
+    .version = "0.2.2",
     .minimum_zig_version = "0.17.0",
     .fingerprint = 0x9498e944ffa50d03,
     .dependencies = .{
