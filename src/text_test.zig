@@ -20,10 +20,10 @@ test "Zig syntax out, and back in" {
     player.flags.layer = 12;
     const v = Value.of(&player);
 
-    const written = try std.fmt.allocPrint(arena.allocator(), "{f}", .{v});
-    try testing.expect(std.mem.indexOf(u8, written, ".name = \"Ada \\\"the first\\\"\"") != null);
-    try testing.expect(std.mem.indexOf(u8, written, ".team = .green") != null);
-    try testing.expect(std.mem.indexOf(u8, written, ".inventory = .{ 1, 2, 3 }") != null);
+    const written = try arena.allocator().print("{f}", .{v});
+    try testing.expect(std.mem.find(u8, written, ".name = \"Ada \\\"the first\\\"\"") != null);
+    try testing.expect(std.mem.find(u8, written, ".team = .green") != null);
+    try testing.expect(std.mem.find(u8, written, ".inventory = .{ 1, 2, 3 }") != null);
 
     var copy: Player = .{};
     const into = Value.of(&copy);

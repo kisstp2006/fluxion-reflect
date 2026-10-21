@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSL-1.0
 
 const std = @import("std");
+const fx_meta = @import("fx_meta.zig");
 const testing = std.testing;
 const reflect = @import("fluxion_reflect");
 
@@ -83,9 +84,9 @@ test "Zig reads the types C described" {
     try testing.expectEqualStrings("the Destroyer", (try boss.field("title")).toString().?);
 
     var buffer: [256]u8 = undefined;
-    const written = try std.fmt.bufPrint(&buffer, "{f}", .{boss});
-    try testing.expect(std.mem.indexOf(u8, written, ".name = \"Grendel\"") != null);
-    try testing.expect(std.mem.indexOf(u8, written, ".kind = .boss") != null);
+    const written = try std.mem.print(&buffer, "{f}", .{boss});
+    try testing.expect(std.mem.find(u8, written, ".name = \"Grendel\"") != null);
+    try testing.expect(std.mem.find(u8, written, ".kind = .boss") != null);
 
     try (try boss.field("hp")).setInt(12);
     try testing.expectError(error.OutOfRange, (try boss.field("hp")).setInt(256));
@@ -104,7 +105,7 @@ fn measure(comptime T: type, out: []usize, n: *usize) void {
     out[n.* + 1] = @alignOf(T);
     n.* += 2;
     if (@typeInfo(T) != .@"struct") return;
-    inline for (@typeInfo(T).@"struct".fields) |f| {
+    inline for (fx_meta.structFields(@typeInfo(T).@"struct")) |f| {
         out[n.*] = @offsetOf(T, f.name);
         n.* += 1;
     }
@@ -126,11 +127,11 @@ test "the header's structs are the Zig ones, byte for byte" {
         C.UnionDesc,     C.FunctionDesc,       C.JsonOptions,
     }) |T| measure(T, &expected, &n);
     expected[n] = @sizeOf(C.Status);
-    expected[n + 1] = @intFromEnum(C.Status.unknown_type);
-    expected[n + 2] = @intFromEnum(reflect.Kind.noreturn);
-    expected[n + 3] = @intFromEnum(reflect.PointerSize.c);
-    expected[n + 4] = @intFromEnum(reflect.Layout.@"packed");
-    expected[n + 5] = @intFromEnum(reflect.CallingConvention.other);
+    expected[n + 1] = @backingInt(C.Status.unknown_type);
+    expected[n + 2] = @backingInt(reflect.Kind.noreturn);
+    expected[n + 3] = @backingInt(reflect.PointerSize.c);
+    expected[n + 4] = @backingInt(reflect.Layout.@"packed");
+    expected[n + 5] = @backingInt(reflect.CallingConvention.other);
     n += 6;
 
     var measured: [512]usize = undefined;

@@ -126,7 +126,7 @@ const Context = struct {
                     }
                     const token = try c.next();
                     if (token != .string) return c.wrong(t, "a string");
-                    const bytes = try c.options.allocator.dupeZ(u8, token.string);
+                    const bytes = try c.options.allocator.dupeSentinel(u8, token.string, 0);
                     return c.check(t, into.setStringZ(bytes));
                 }
                 if (p.size != .one or p.child.kind == .function or p.child.kind == .@"opaque") return error.Unsupported;

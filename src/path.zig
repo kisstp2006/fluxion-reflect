@@ -44,7 +44,7 @@ const Cursor = struct {
         if (self.at >= self.text.len) return null;
         const c = self.text[self.at];
         if (c == '[') {
-            const close = std.mem.indexOfScalarPos(u8, self.text, self.at, ']') orelse return error.Syntax;
+            const close = std.mem.findScalarPos(u8, self.text, self.at, ']') orelse return error.Syntax;
             const digits = self.text[self.at + 1 .. close];
             const i = std.fmt.parseUnsigned(usize, digits, 10) catch return error.Syntax;
             self.at = close + 1;
@@ -71,7 +71,7 @@ const Cursor = struct {
     fn identifier(self: *Cursor) Error![]const u8 {
         const rest = self.text[self.at..];
         if (std.mem.startsWith(u8, rest, "@\"")) {
-            const close = std.mem.indexOfScalarPos(u8, rest, 2, '"') orelse return error.Syntax;
+            const close = std.mem.findScalarPos(u8, rest, 2, '"') orelse return error.Syntax;
             self.at += close + 1;
             return rest[2..close];
         }

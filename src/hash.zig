@@ -106,7 +106,7 @@ fn feed(h: *hashing.Xx64, v: Value, depth: usize) void {
 fn wide(h: *hashing.Xx64, v: Value) void {
     const width = std.mem.alignForward(usize, v.type.bit_size, 8) / 8;
     const memory = bytesOf(v);
-    switch (@import("builtin").cpu.arch.endian()) {
+    switch (@import("builtin").target.cpu.arch.endian()) {
         .little => h.update(memory[0..width]),
         .big => {
             var i = memory.len;

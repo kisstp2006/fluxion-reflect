@@ -83,7 +83,7 @@ test "written exactly as fluxion-json writes the Zig value" {
     settings.shape = .{ .rect = .{ .x = 3, .y = 4 } };
     settings.tagged = .{ .square = .{ .side = 2.5 } };
     settings.color = .blue;
-    settings.list = .{ .items = &list_items, .capacity = list_items.len };
+    settings.list = .fromOwnedSlice(&list_items);
     settings.vector = .{ 0.5, -0.25, 8 };
     settings.big = std.math.maxInt(u64);
     for (option_sets) |options| try expectSame(settings, options);
@@ -103,7 +103,7 @@ test "read back as fluxion-json reads it, from text and from CBOR" {
         .points = &.{.{ .x = 9, .y = 10 }},
         .shape = .{ .rect = .{ .x = 1, .y = 2 } },
         .tagged = .{ .square = .{ .side = 4, .label = "four" } },
-        .list = .{ .items = &list_items, .capacity = 2 },
+        .list = .fromOwnedSlice(&list_items),
         .big = std.math.maxInt(u64) - 1,
         .negative = std.math.minInt(i32),
     };
@@ -218,7 +218,7 @@ fn randomSettings(rng: std.Random, a: std.mem.Allocator) !Settings {
     s.byte_offset = rng.int(u16);
     const items = try a.alloc(u16, rng.uintLessThan(usize, 4));
     for (items) |*i| i.* = rng.int(u16);
-    s.list = .{ .items = items, .capacity = items.len };
+    s.list = .fromOwnedSlice(items);
     return s;
 }
 

@@ -85,7 +85,7 @@ pub const Machine = struct {
 
     pub fn load(self: *const Machine, fail: bool) error{Jammed}!u8 {
         if (fail) return error.Jammed;
-        return @intCast(@intFromEnum(self.level) + 10);
+        return @intCast(@backingInt(self.level) + 10);
     }
 
     pub fn loadOr(self: *const Machine, fallback: u8) u8 {

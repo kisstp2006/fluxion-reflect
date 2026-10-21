@@ -9,6 +9,7 @@
 //! not locked, and lookups change nothing except `resolve`, which may build.
 
 const std = @import("std");
+const fx_meta = @import("fx_meta.zig");
 const Allocator = std.mem.Allocator;
 const fuzzy = @import("fluxion_text").fuzzy;
 
@@ -28,7 +29,7 @@ list: std.ArrayList(*const Type) = .empty,
 by_name: std.StringHashMapUnmanaged(*const Type) = .empty,
 by_id: std.AutoHashMapUnmanaged(u64, *const Type) = .empty,
 made: std.StringHashMapUnmanaged(*const Type) = .empty,
-functions: std.StringArrayHashMapUnmanaged(*const Method) = .empty,
+functions: std.array_hash_map.String(*const Method) = .empty,
 
 pub const Error = error{
     /// Another type has that name, or another function.
@@ -211,13 +212,13 @@ pub fn addFunctionWith(self: *Registry, name: []const u8, comptime f: anytype, c
     const F = @TypeOf(f);
     const t = typeOf(F);
     const info = @typeInfo(F).@"fn";
-    comptime generate.declarations.checkParams(F, "the function", info.params.len, attributes);
+    comptime generate.declarations.checkParams(F, "the function", fx_meta.fnParams(info).len, attributes);
     return self.addMethod(.{
         .name = undefined,
         .type = t,
         .function = @ptrCast(&generate.Storage(f).pointer),
         .invoke = t.info.function.invoke,
-        .attributes = comptime generate.declarations.methodAttributes(F, "the function", info, info.params.len, attributes),
+        .attributes = comptime generate.declarations.methodAttributes(F, "the function", info, fx_meta.fnParams(info).len, attributes),
     }, name);
 }
 
@@ -272,7 +273,7 @@ fn addMethod(self: *Registry, method: Method, name: []const u8) Error!*const Met
     const a = self.arena.allocator();
     const kept = try a.create(Method);
     kept.* = method;
-    const owned = try a.dupeZ(u8, name);
+    const owned = try a.dupeSentinel(u8, name, 0);
     kept.name = .of(owned);
     try self.functions.put(self.gpa, owned, kept);
     return kept;

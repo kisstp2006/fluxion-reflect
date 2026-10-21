@@ -60,7 +60,7 @@ pub fn unescapedLen(quoted: []const u8) Error!usize {
                 i += 4;
             },
             'u' => {
-                const close = std.mem.indexOfScalarPos(u8, quoted, i, '}') orelse return error.Syntax;
+                const close = std.mem.findScalarPos(u8, quoted, i, '}') orelse return error.Syntax;
                 if (i + 2 >= quoted.len or quoted[i + 2] != '{') return error.Syntax;
                 const codepoint = std.fmt.parseUnsigned(u21, quoted[i + 3 .. close], 16) catch return error.Syntax;
                 n += std.unicode.utf8CodepointSequenceLength(codepoint) catch return error.Syntax;
@@ -90,7 +90,7 @@ pub fn unescape(quoted: []const u8, out: []u8) usize {
                 i += 4;
             },
             'u' => {
-                const close = std.mem.indexOfScalarPos(u8, quoted, i, '}').?;
+                const close = std.mem.findScalarPos(u8, quoted, i, '}').?;
                 const codepoint = std.fmt.parseUnsigned(u21, quoted[i + 3 .. close], 16) catch unreachable;
                 n += std.unicode.utf8Encode(codepoint, out[n..]) catch unreachable;
                 i = close + 1;

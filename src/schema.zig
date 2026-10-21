@@ -153,7 +153,7 @@ fn sentinelValue(child: *const Type, end: *const anyopaque) i129 {
     if (child.kind != .int or child.info.int.bits > 64) return 0;
     const bytes: [*]const u8 = @ptrCast(end);
     var raw: u128 = 0;
-    for (0..child.size) |i| raw |= @as(u128, bytes[i]) << @intCast(8 * switch (@import("builtin").cpu.arch.endian()) {
+    for (0..child.size) |i| raw |= @as(u128, bytes[i]) << @intCast(8 * switch (@import("builtin").target.cpu.arch.endian()) {
         .little => i,
         .big => child.size - 1 - i,
     });

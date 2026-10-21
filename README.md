@@ -1,7 +1,7 @@
 # Fluxion Reflect
 
 Zig types, read and written at run time - from Zig and from C, on every
-platform Fluxion runs on, the browser included. For Zig 0.16.
+platform Fluxion runs on, the browser included. For Zig 0.17.
 
 | Piece | What it is |
 | --- | --- |
@@ -431,7 +431,7 @@ node tests/web.mjs     # after zig build: the browser build's self-check
 
 ## Requirements
 
-Zig 0.16.0. Node for `test-wasm` and `tests/web.mjs`.
+Zig 0.17.0. Node for `test-wasm` and `tests/web.mjs`.
 
 ## Licence
 

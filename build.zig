@@ -40,8 +40,8 @@ pub fn build(b: *std.Build) void {
     const wasi_mod = reflectModule(b, wasi, optimize);
     for ([_]*std.Build.Module{ wasi_mod, cTestModule(b, wasi_mod, wasi, optimize) }, [_][]const u8{ "fluxion-reflect-tests", "fluxion-reflect-c-tests" }) |m, name| {
         const run = b.addSystemCommand(&.{ "node", "--no-warnings" });
-        run.addFileArg(b.path("tests/wasi.mjs"));
-        run.addArtifactArg(b.addTest(.{ .name = name, .root_module = m }));
+        run.addFileArg2(b.path("tests/wasi.mjs"), .{});
+        run.addArtifactArg2(b.addTest(.{ .name = name, .root_module = m }), .{});
         wasi_step.dependOn(&run.step);
     }
 
@@ -70,7 +70,7 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(demo);
     const run_demo = b.addRunArtifact(demo);
     run_demo.step.dependOn(b.getInstallStep());
-    if (b.args) |args| run_demo.addArgs(args);
+    run_demo.addPassthruArgs();
     b.step("example", "A tour: descriptors, values, paths, text, calls, the registry, JSON").dependOn(&run_demo.step);
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{
         .name = "fluxion-reflect-demo-tests",
@@ -87,7 +87,7 @@ pub fn build(b: *std.Build) void {
     b.step("example-c", "A C program describing its own types and reading them back").dependOn(&run_c_demo.step);
 }
 
-fn reflectModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+fn reflectModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) *std.Build.Module {
     const hash = b.dependency("fluxion_hash", .{ .target = target, .optimize = optimize });
     const text = b.dependency("fluxion_text", .{ .target = target, .optimize = optimize });
     const json = b.dependency("fluxion_json", .{ .target = target, .optimize = optimize });
@@ -110,7 +110,7 @@ fn reflectModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.
 
 /// The root of the C library: a module whose only job is to reach
 /// `reflect.c`, which is what puts its exported functions in the archive.
-fn cLibraryModule(b: *std.Build, reflect: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+fn cLibraryModule(b: *std.Build, reflect: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) *std.Build.Module {
     return b.createModule(.{
         .root_source_file = b.addWriteFiles().add("fluxion_reflect_c.zig",
             \\comptime {
@@ -136,7 +136,7 @@ fn addCTest(b: *std.Build, m: *std.Build.Module) void {
 }
 
 /// The C API from C: `tests/c` beside the Zig half that calls it.
-fn cTestModule(b: *std.Build, reflect: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+fn cTestModule(b: *std.Build, reflect: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) *std.Build.Module {
     const m = b.createModule(.{
         .root_source_file = b.path("tests/c_api.zig"),
         .target = target,
@@ -156,7 +156,7 @@ fn wasmCheck(b: *std.Build) *std.Build.Step.Compile {
     const m = b.createModule(.{
         .root_source_file = b.path("tests/wasm_check.zig"),
         .target = target,
-        .optimize = .ReleaseSmall,
+        .optimize = .small,
         .imports = &.{.{ .name = "fluxion_reflect", .module = reflect }},
     });
     addCTest(b, m);

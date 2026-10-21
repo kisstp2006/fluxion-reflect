@@ -153,10 +153,10 @@ test "a failed path is explained, with the name that was probably meant" {
     var buffer: [256]u8 = undefined;
     var w: std.Io.Writer = .fixed(&buffer);
     try reflect.explainPath(v, "stats.helth", &w);
-    try testing.expect(std.mem.indexOf(u8, w.buffered(), "no field helth - did you mean health?") != null);
+    try testing.expect(std.mem.find(u8, w.buffered(), "no field helth - did you mean health?") != null);
     w = .fixed(&buffer);
     try reflect.explainPath(v, "inventory[5]", &w);
-    try testing.expect(std.mem.indexOf(u8, w.buffered(), "has 3 items and no [5]") != null);
+    try testing.expect(std.mem.find(u8, w.buffered(), "has 3 items and no [5]") != null);
 }
 
 test "a tagged union's live arm, and making another one live" {
@@ -203,7 +203,7 @@ test "signed enums, by name and by number" {
     try v.parse("@enumFromInt(-2)", .{});
     try testing.expectEqual(Signed.low, level);
     var buffer: [32]u8 = undefined;
-    try testing.expectEqualStrings(".low", try std.fmt.bufPrint(&buffer, "{f}", .{v}));
+    try testing.expectEqualStrings(".low", try std.mem.print(&buffer, "{f}", .{v}));
 }
 
 test "error unions and error sets by name" {
@@ -222,7 +222,7 @@ test "error unions and error sets by name" {
     try testing.expectEqual(@as(u8, 9), try result);
     var buffer: [32]u8 = undefined;
     result = error.Broken;
-    try testing.expectEqualStrings("error.Broken", try std.fmt.bufPrint(&buffer, "{f}", .{v}));
+    try testing.expectEqualStrings("error.Broken", try std.mem.print(&buffer, "{f}", .{v}));
     try v.parse("error.Lost", .{});
     try testing.expectError(error.Lost, result);
     try v.parse("5", .{});
@@ -245,5 +245,5 @@ test "vectors, addressable or not" {
     try b.parse(".{ true, false, true, false, false, false, false, true }", .{});
     try testing.expect(flags[0] and flags[2] and flags[7] and !flags[5]);
     var buffer: [64]u8 = undefined;
-    try testing.expectEqualStrings(".{ 1, 9, 3, 4 }", try std.fmt.bufPrint(&buffer, "{f}", .{v}));
+    try testing.expectEqualStrings(".{ 1, 9, 3, 4 }", try std.mem.print(&buffer, "{f}", .{v}));
 }

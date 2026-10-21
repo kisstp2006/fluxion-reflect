@@ -126,8 +126,8 @@ test "the tour runs, and says what it should" {
     var w: std.Io.Writer = .fixed(&buffer);
     try tour(std.testing.allocator, &w);
     const said = w.buffered();
-    try std.testing.expect(std.mem.indexOf(u8, said, "did you mean health?") != null);
-    try std.testing.expect(std.mem.indexOf(u8, said, "health is now 200") != null);
-    try std.testing.expect(std.mem.indexOf(u8, said, "read back the same: true") != null);
-    try std.testing.expect(std.mem.indexOf(u8, said, "the same type as the compiler's: true") != null);
+    try std.testing.expect(std.mem.find(u8, said, "did you mean health?") != null);
+    try std.testing.expect(std.mem.find(u8, said, "health is now 200") != null);
+    try std.testing.expect(std.mem.find(u8, said, "read back the same: true") != null);
+    try std.testing.expect(std.mem.find(u8, said, "the same type as the compiler's: true") != null);
 }

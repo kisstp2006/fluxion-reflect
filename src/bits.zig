@@ -9,7 +9,7 @@
 //! how the backing integer of a packed struct is laid out on each.
 
 const std = @import("std");
-const native_endian = @import("builtin").cpu.arch.endian();
+const native_endian = @import("builtin").target.cpu.arch.endian();
 
 pub const Place = struct {
     ptr: [*]u8,

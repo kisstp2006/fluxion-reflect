@@ -10,7 +10,8 @@
 //! value is.
 
 const std = @import("std");
-const native_endian = @import("builtin").cpu.arch.endian();
+const fx_meta = @import("fx_meta.zig");
+const native_endian = @import("builtin").target.cpu.arch.endian();
 const hashing = @import("fluxion_hash");
 
 const model = @import("model.zig");
@@ -51,7 +52,7 @@ fn make(comptime T: type) Type {
         .attributes = declarations.typeAttributes(T),
         .methods = declarations.methodsOf(T),
         .alignment = if (hasNoSize(T)) 1 else @alignOf(T),
-        .bit_size = if (hasNoSize(T)) 0 else @bitSizeOf(T),
+        .bit_size = if (hasNoSize(T)) 0 else bitSizeOf(T),
         .kind = kindOf(T),
         .info = infoOf(T),
         .drop = declarations.dropOf(T),
@@ -73,6 +74,29 @@ pub fn isOpaque(comptime T: type) bool {
     return hasDecl(T, "reflect_opaque") and T.reflect_opaque;
 }
 
+/// Whether `@bitSizeOf` has an answer for a type. Zig 0.17 refuses it for a
+/// type that has no layout in bits: a slice, an optional of anything but a
+/// pointer, an error union, a struct or union that is not packed.
+fn hasBitLayout(comptime T: type) bool {
+    return switch (@typeInfo(T)) {
+        .@"struct" => |s| s.layout == .@"packed",
+        .@"union" => |u| u.layout == .@"packed",
+        .pointer => |p| p.size != .slice,
+        .optional => |o| switch (@typeInfo(o.child)) {
+            .pointer => |p| p.size != .slice,
+            else => false,
+        },
+        .array => |a| hasBitLayout(a.child),
+        .error_union => false,
+        else => true,
+    };
+}
+
+/// `@bitSizeOf`, for any type: the bits it takes where it has a layout in
+/// bits, and its size in bits where it has none.
+pub fn bitSizeOf(comptime T: type) comptime_int {
+    return if (hasBitLayout(T)) @bitSizeOf(T) else @sizeOf(T) * 8;
+}
 pub fn hasNoSize(comptime T: type) bool {
     return switch (@typeInfo(T)) {
         .@"fn", .@"opaque", .noreturn => true,
@@ -98,7 +122,7 @@ fn nameOf(comptime T: type) [:0]const u8 {
         .vector => |v| print("@Vector({d}, {s})", .{ v.len, nameOf(v.child) }),
         .error_union => |e| print("{s}!{s}", .{ nameOf(e.error_set), nameOf(e.payload) }),
         .pointer => |p| blk: {
-            if (p.is_volatile or p.is_allowzero or p.alignment != null or p.address_space != .generic) break :blk @typeName(T);
+            if (p.attrs.@"volatile" or p.attrs.@"allowzero" or p.attrs.@"align" != null or fx_meta.pointerAddressSpace(p) != .generic) break :blk @typeName(T);
             const zero = if (p.sentinel_ptr) |s| isZero(p.child, s) else false;
             if (p.sentinel_ptr != null and !zero) break :blk @typeName(T);
             const prefix = switch (p.size) {
@@ -107,7 +131,7 @@ fn nameOf(comptime T: type) [:0]const u8 {
                 .slice => if (zero) "[:0]" else "[]",
                 .c => "[*c]",
             };
-            break :blk print("{s}{s}{s}", .{ prefix, if (p.is_const) "const " else "", nameOf(p.child) });
+            break :blk print("{s}{s}{s}", .{ prefix, if (p.attrs.@"const") "const " else "", nameOf(p.child) });
         },
         else => @typeName(T),
     };
@@ -144,7 +168,7 @@ fn kindOf(comptime T: type) Kind {
     };
 }
 
-fn layoutOf(comptime layout: std.builtin.Type.ContainerLayout) model.Layout {
+fn layoutOf(comptime layout: std.lang.Type.ContainerLayout) model.Layout {
     return switch (layout) {
         .auto => .auto,
         .@"extern" => .@"extern",
@@ -157,7 +181,7 @@ fn layoutOf(comptime layout: std.builtin.Type.ContainerLayout) model.Layout {
 /// reads as a byte that is neither true nor false.
 fn infoArm(comptime name: []const u8, value: @FieldType(model.Info, name)) model.Info {
     var info = std.mem.zeroes(model.Info);
-    inline for (@typeInfo(@TypeOf(value)).@"struct".fields) |f| {
+    inline for (fx_meta.structFields(@typeInfo(@TypeOf(value)).@"struct")) |f| {
         @field(@field(info, name), f.name) = @field(value, f.name);
     }
     return info;
@@ -172,7 +196,7 @@ fn infoOf(comptime T: type) model.Info {
             .child = typeOf(p.child),
             .sentinel = p.sentinel_ptr,
             .ops = &thunks.SliceOps(T).ops,
-            .is_const = p.is_const,
+            .is_const = p.attrs.@"const",
         }) else infoArm("pointer", .{
             .child = typeOf(p.child),
             .sentinel = p.sentinel_ptr,
@@ -182,8 +206,8 @@ fn infoOf(comptime T: type) model.Info {
                 .c => .c,
                 .slice => unreachable,
             },
-            .is_const = p.is_const,
-            .is_volatile = p.is_volatile,
+            .is_const = p.attrs.@"const",
+            .is_volatile = p.attrs.@"volatile",
         }),
         .array => |a| infoArm("array", .{ .child = typeOf(a.child), .len = a.len, .sentinel = a.sentinel_ptr }),
         .vector => |v| infoArm("vector", .{ .child = typeOf(v.child), .len = v.len, .ops = &thunks.VectorOps(T).ops }),
@@ -196,12 +220,12 @@ fn infoOf(comptime T: type) model.Info {
         .@"enum" => |e| infoArm("enum", .{
             .tag = typeOf(e.tag_type),
             .members = enumMembers(T),
-            .is_exhaustive = e.is_exhaustive,
+            .is_exhaustive = (e.mode == .exhaustive),
         }),
         .@"union" => |u| infoArm("union", .{
             .arms = unionArms(T),
             .tag = if (u.tag_type) |Tag| typeOf(Tag) else null,
-            .ops = if (u.layout == .auto and u.fields.len > 0) &thunks.UnionOps(T).ops else null,
+            .ops = if (u.layout == .auto and fx_meta.unionFields(u).len > 0) &thunks.UnionOps(T).ops else null,
             .layout = layoutOf(u.layout),
         }),
         .optional => |o| infoArm("optional", .{ .child = typeOf(o.child), .ops = &thunks.OptionalOps(T).ops }),
@@ -213,16 +237,16 @@ fn infoOf(comptime T: type) model.Info {
         .error_set => |set| infoArm("error_set", .{
             .names = errorNames(T),
             .codes = errorCodes(T),
-            .is_any = set == null,
+            .is_any = set.error_names == null,
         }),
         .@"fn" => |f| blk: {
             if (f.is_generic) refuse(T, "a generic function has no one type to be called through");
             break :blk infoArm("function", .{
                 .params = params(T),
                 .return_type = typeOf(f.return_type.?),
-                .invoke = if (f.is_var_args or f.calling_convention == .@"inline") null else &thunks.Invoker(T).invoke,
-                .calling_convention = callingConvention(f.calling_convention),
-                .is_var_args = f.is_var_args,
+                .invoke = if (f.attrs.varargs or f.attrs.@"callconv" == .@"inline") null else &thunks.Invoker(T).invoke,
+                .calling_convention = callingConvention(f.attrs.@"callconv"),
+                .is_var_args = f.attrs.varargs,
             });
         },
         else => std.mem.zeroes(model.Info),
@@ -232,14 +256,14 @@ fn infoOf(comptime T: type) model.Info {
 fn structFields(comptime T: type) List(Field) {
     return comptime blk: {
         const s = @typeInfo(T).@"struct";
-        var out: [s.fields.len]Field = undefined;
-        for (s.fields, 0..) |f, i| out[i] = fieldOf(T, f, s.layout == .@"packed");
+        var out: [fx_meta.structFields(s).len]Field = undefined;
+        for (fx_meta.structFields(s), 0..) |f, i| out[i] = fieldOf(T, f, s.layout == .@"packed");
         const final = out;
         break :blk .of(&final);
     };
 }
 
-fn fieldOf(comptime T: type, comptime f: std.builtin.Type.StructField, comptime in_packed: bool) Field {
+fn fieldOf(comptime T: type, comptime f: fx_meta.StructField, comptime in_packed: bool) Field {
     var out: Field = .{
         .name = .of(f.name),
         .type = undefined,
@@ -278,8 +302,8 @@ fn enumMembers(comptime E: type) List(Member) {
     return comptime blk: {
         const e = @typeInfo(E).@"enum";
         if (@typeInfo(e.tag_type).int.bits > 64) refuse(E, "its tag is wider than the 64 bits a member's value is kept in");
-        var out: [e.fields.len]Member = undefined;
-        for (e.fields, 0..) |f, i| out[i] = .{
+        var out: [fx_meta.enumFields(e).len]Member = undefined;
+        for (fx_meta.enumFields(e), 0..) |f, i| out[i] = .{
             .name = .of(f.name),
             .value = if (f.value < 0) @bitCast(@as(i64, f.value)) else f.value,
             .attributes = declarations.fieldAttributes(E, f.name),
@@ -293,8 +317,8 @@ fn unionArms(comptime U: type) List(Field) {
     return comptime blk: {
         const u = @typeInfo(U).@"union";
         const in_packed = u.layout == .@"packed";
-        var out: [u.fields.len]Field = undefined;
-        for (u.fields, 0..) |f, i| out[i] = .{
+        var out: [fx_meta.unionFields(u).len]Field = undefined;
+        for (fx_meta.unionFields(u), 0..) |f, i| out[i] = .{
             .name = .of(f.name),
             .type = typeOf(f.type),
             .offset = if (in_packed) byteOfBit(U, 0) else 0,
@@ -310,20 +334,20 @@ fn unionArms(comptime U: type) List(Field) {
 }
 
 fn errorNames(comptime E: type) List(Str) {
-    const set = @typeInfo(E).error_set orelse return .empty;
+    const names = @typeInfo(E).error_set.error_names orelse return .empty;
     return comptime blk: {
-        var out: [set.len]Str = undefined;
-        for (set, 0..) |e, i| out[i] = .of(e.name);
+        var out: [names.len]Str = undefined;
+        for (names, 0..) |name, i| out[i] = .of(name);
         const final = out;
         break :blk .of(&final);
     };
 }
 
 fn errorCodes(comptime E: type) List(u32) {
-    const set = @typeInfo(E).error_set orelse return .empty;
+    const names = @typeInfo(E).error_set.error_names orelse return .empty;
     return comptime blk: {
-        var out: [set.len]u32 = undefined;
-        for (set, 0..) |e, i| out[i] = @intFromError(@field(E, e.name));
+        var out: [names.len]u32 = undefined;
+        for (names, 0..) |name, i| out[i] = @intFromError(@field(E, name));
         const final = out;
         break :blk .of(&final);
     };
@@ -332,15 +356,15 @@ fn errorCodes(comptime E: type) List(u32) {
 fn params(comptime F: type) List(Param) {
     return comptime blk: {
         const f = @typeInfo(F).@"fn";
-        var out: [f.params.len]Param = undefined;
-        for (f.params, 0..) |p, i| out[i] = .{ .type = typeOf(p.type.?), .is_noalias = p.is_noalias };
+        var out: [fx_meta.fnParams(f).len]Param = undefined;
+        for (fx_meta.fnParams(f), 0..) |p, i| out[i] = .{ .type = typeOf(p.type.?), .is_noalias = p.is_noalias };
         const final = out;
         break :blk .of(&final);
     };
 }
 
-fn callingConvention(comptime cc: std.builtin.CallingConvention) model.CallingConvention {
+fn callingConvention(comptime cc: std.lang.CallingConvention) model.CallingConvention {
     if (cc == .auto) return .auto;
-    if (std.meta.eql(cc, std.builtin.CallingConvention.c)) return .c;
+    if (std.meta.eql(cc, std.lang.CallingConvention.c)) return .c;
     return .other;
 }

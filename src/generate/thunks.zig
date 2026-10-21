@@ -7,6 +7,7 @@
 //! descriptor works the same from C.
 
 const std = @import("std");
+const fx_meta = @import("../fx_meta.zig");
 
 const model = @import("../model.zig");
 const fill = @import("defaults.zig").fill;
@@ -14,7 +15,7 @@ const fill = @import("defaults.zig").fill;
 pub fn SliceOps(comptime S: type) type {
     const p = @typeInfo(S).pointer;
     const Many = @TypeOf(@as(S, undefined).ptr);
-    const alignment = p.alignment orelse @alignOf(p.child);
+    const alignment = p.attrs.@"align" orelse @alignOf(p.child);
     return struct {
         var nothing: (if (p.sentinel()) |s| [0:s]p.child else [0]p.child) align(alignment) = .{};
 
@@ -63,7 +64,7 @@ pub fn UnionOps(comptime U: type) type {
         fn active(ptr: *const anyopaque) callconv(.c) u32 {
             const value: *const U = @ptrCast(@alignCast(ptr));
             const tag = std.meta.activeTag(value.*);
-            inline for (u.fields, 0..) |f, i| {
+            inline for (fx_meta.unionFields(u), 0..) |f, i| {
                 if (tag == @field(u.tag_type.?, f.name)) return i;
             }
             unreachable;
@@ -72,7 +73,7 @@ pub fn UnionOps(comptime U: type) type {
         fn payload(ptr: *anyopaque, arm: u32) callconv(.c) *anyopaque {
             const value: *U = @ptrCast(@alignCast(ptr));
             switch (arm) {
-                inline 0...u.fields.len - 1 => |i| return @ptrCast(&@field(value.*, u.fields[i].name)),
+                inline 0...fx_meta.unionFields(u).len - 1 => |i| return @ptrCast(&@field(value.*, fx_meta.unionFields(u)[i].name)),
                 else => unreachable,
             }
         }
@@ -80,8 +81,8 @@ pub fn UnionOps(comptime U: type) type {
         fn activate(ptr: *anyopaque, arm: u32) callconv(.c) void {
             const value: *U = @ptrCast(@alignCast(ptr));
             switch (arm) {
-                inline 0...u.fields.len - 1 => |i| {
-                    value.* = @unionInit(U, u.fields[i].name, fill(u.fields[i].type));
+                inline 0...fx_meta.unionFields(u).len - 1 => |i| {
+                    value.* = @unionInit(U, fx_meta.unionFields(u)[i].name, fill(fx_meta.unionFields(u)[i].type));
                 },
                 else => unreachable,
             }
@@ -135,7 +136,7 @@ pub fn ErrorUnionOps(comptime E: type) type {
 
         fn setCode(ptr: *anyopaque, number: u32) callconv(.c) void {
             const value: *E = @ptrCast(@alignCast(ptr));
-            const any: anyerror = @errorFromInt(@as(std.meta.Int(.unsigned, @bitSizeOf(anyerror)), @intCast(number)));
+            const any: anyerror = @errorFromInt(@as(@Int(.unsigned, @bitSizeOf(anyerror)), @intCast(number)));
             value.* = @as(Set, @errorCast(any));
         }
 
@@ -158,7 +159,7 @@ pub fn Invoker(comptime F: type) type {
         pub fn invoke(function: *const anyopaque, args: [*]const *anyopaque, result: ?*anyopaque) callconv(.c) void {
             const pointer: *const *const F = @ptrCast(@alignCast(function));
             var tuple: std.meta.ArgsTuple(F) = undefined;
-            inline for (f.params, 0..) |p, i| {
+            inline for (fx_meta.fnParams(f), 0..) |p, i| {
                 tuple[i] = @as(*const p.type.?, @ptrCast(@alignCast(args[i]))).*;
             }
             if (R == noreturn) {

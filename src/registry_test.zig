@@ -74,7 +74,7 @@ test "a struct described from C" {
     try (try v.path("at.y")).setFloat(8);
     try testing.expectEqual(@as(f32, 8), e.at.y);
     var buffer: [128]u8 = undefined;
-    try testing.expectEqualStrings(".{ .id = 3, .at = .{ .x = 1, .y = 8 }, .hp = 50 }", try std.fmt.bufPrint(&buffer, "{f}", .{v}));
+    try testing.expectEqualStrings(".{ .id = 3, .at = .{ .x = 1, .y = 8 }, .hp = 50 }", try std.mem.print(&buffer, "{f}", .{v}));
 
     const fresh = try Value.create(testing.allocator, enemy);
     defer fresh.destroy(testing.allocator);

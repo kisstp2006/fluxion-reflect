@@ -5,6 +5,7 @@
 //! `zig build test` compiles it; `tests/web.mjs` runs `check` in Node.
 
 const std = @import("std");
+const fx_meta = @import("fx_meta.zig");
 const reflect = @import("fluxion_reflect");
 
 comptime {
@@ -69,7 +70,7 @@ fn measure(comptime T: type, out: []usize, n: *usize) void {
     out[n.* + 1] = @alignOf(T);
     n.* += 2;
     if (@typeInfo(T) != .@"struct") return;
-    inline for (@typeInfo(T).@"struct".fields) |f| {
+    inline for (fx_meta.structFields(@typeInfo(T).@"struct")) |f| {
         out[n.*] = @offsetOf(T, f.name);
         n.* += 1;
     }
@@ -111,18 +112,18 @@ export fn check() u32 {
         C.UnionDesc,     C.FunctionDesc,       C.JsonOptions,
     }) |T| measure(T, &expected, &n);
     expected[n] = @sizeOf(C.Status);
-    expected[n + 1] = @intFromEnum(C.Status.unknown_type);
-    expected[n + 2] = @intFromEnum(reflect.Kind.noreturn);
-    expected[n + 3] = @intFromEnum(reflect.PointerSize.c);
-    expected[n + 4] = @intFromEnum(reflect.Layout.@"packed");
-    expected[n + 5] = @intFromEnum(reflect.CallingConvention.other);
+    expected[n + 1] = @backingInt(C.Status.unknown_type);
+    expected[n + 2] = @backingInt(reflect.Kind.noreturn);
+    expected[n + 3] = @backingInt(reflect.PointerSize.c);
+    expected[n + 4] = @backingInt(reflect.Layout.@"packed");
+    expected[n + 5] = @backingInt(reflect.CallingConvention.other);
     n += 6;
     var measured: [512]usize = undefined;
     const got = fxr_test_layouts(&measured, measured.len);
     expect(got == n and std.mem.eql(usize, expected[0..n], measured[0..got]), "the header's layouts match", &failures);
 
     var text: [512]u8 = undefined;
-    const written = std.fmt.bufPrint(&text, "{f}", .{(v.field("inventory") catch return failures + 100)}) catch "";
+    const written = std.mem.print(&text, "{f}", .{(v.field("inventory") catch return failures + 100)}) catch "";
     expect(std.mem.eql(u8, written, ".{ .gold = 99, .items = .{ \"rope\", \"lamp\" } }"), "the inventory reads back as Zig syntax", &failures);
 
     var arena: std.heap.ArenaAllocator = .init(gpa);

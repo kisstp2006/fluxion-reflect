@@ -327,7 +327,7 @@ pub fn errorName(self: Value) ?[:0]const u8 {
         .error_set => @intCast(self.raw()),
         else => return null,
     };
-    const Code = std.meta.Int(.unsigned, @bitSizeOf(anyerror));
+    const Code = @Int(.unsigned, @bitSizeOf(anyerror));
     if (code == 0 or code > std.math.maxInt(Code)) return null;
     return @errorName(@errorFromInt(@as(Code, @intCast(code))));
 }

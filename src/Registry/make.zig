@@ -46,7 +46,7 @@ fn readPrefix(expression: []const u8) Error!Prefix {
     if (expression[0] == '?') return .{ .kind = .optional, .rest = expression[1..] };
     if (expression[0] == '*') return constness(.{ .kind = .pointer, .rest = expression[1..] });
     if (expression[0] != '[') return error.UnknownType;
-    const close = std.mem.indexOfScalar(u8, expression, ']') orelse return error.Syntax;
+    const close = std.mem.findScalar(u8, expression, ']') orelse return error.Syntax;
     const inside = expression[1..close];
     var prefix: Prefix = .{ .kind = .slice, .rest = expression[close + 1 ..] };
     if (std.mem.eql(u8, inside, "")) {
@@ -61,7 +61,7 @@ fn readPrefix(expression: []const u8) Error!Prefix {
     } else if (std.mem.eql(u8, inside, "*c")) {
         prefix = .{ .kind = .pointer, .size = .c, .rest = prefix.rest };
     } else {
-        const colon = std.mem.indexOfScalar(u8, inside, ':');
+        const colon = std.mem.findScalar(u8, inside, ':');
         const digits = inside[0 .. colon orelse inside.len];
         if (colon) |at| if (!std.mem.eql(u8, inside[at..], ":0")) return error.Syntax;
         prefix.kind = .array;
@@ -121,7 +121,7 @@ fn pointerTo(self: *Registry, child: *const Type, size: model.PointerSize, is_co
 }
 
 fn sliceOf(self: *Registry, child: *const Type, is_const: bool, zero_sentinel: bool) Error!*const Type {
-    const name = try std.fmt.allocPrint(self.gpa, "[{s}]{s}{s}", .{
+    const name = try self.gpa.print("[{s}]{s}{s}", .{
         if (zero_sentinel) ":0" else "",
         if (is_const) "const " else "",
         child.name.slice(),
@@ -146,7 +146,7 @@ fn sliceOf(self: *Registry, child: *const Type, is_const: bool, zero_sentinel: b
 }
 
 fn arrayOf(self: *Registry, child: *const Type, len: usize, zero_sentinel: bool) Error!*const Type {
-    const name = try std.fmt.allocPrint(self.gpa, "[{d}{s}]{s}", .{ len, if (zero_sentinel) ":0" else "", child.name.slice() });
+    const name = try self.gpa.print("[{d}{s}]{s}", .{ len, if (zero_sentinel) ":0" else "", child.name.slice() });
     defer self.gpa.free(name);
     if (known(self, name)) |t| return t;
 
@@ -171,7 +171,7 @@ fn arrayOf(self: *Registry, child: *const Type, len: usize, zero_sentinel: bool)
 
 fn optionalOf(self: *Registry, child: *const Type) Error!*const Type {
     if (child.kind != .pointer or child.info.pointer.size == .c) return error.Unsupported;
-    const name = try std.fmt.allocPrint(self.gpa, "?{s}", .{child.name.slice()});
+    const name = try self.gpa.print("?{s}", .{child.name.slice()});
     defer self.gpa.free(name);
     if (known(self, name)) |t| return t;
 
@@ -214,7 +214,7 @@ pub fn defineStruct(self: *Registry, spec: StructSpec) Error!*const Type {
         if (f.offset + f.type.size > spec.size or f.type.alignment == 0 or f.offset % f.type.alignment != 0) return error.InvalidLayout;
         for (spec.fields[0..i]) |earlier| if (std.mem.eql(u8, earlier.name, f.name)) return error.InvalidLayout;
         out.* = .{
-            .name = .of(try a.dupeZ(u8, f.name)),
+            .name = .of(try a.dupeSentinel(u8, f.name, 0)),
             .type = f.type,
             .offset = f.offset,
             .default = null,
@@ -258,7 +258,7 @@ pub fn defineEnum(self: *Registry, spec: EnumSpec) Error!*const Type {
         for (spec.members[0..i]) |earlier| if (std.mem.eql(u8, earlier.name, m.name)) return error.InvalidLayout;
         const tag = spec.tag.info.int;
         if (!bits.fits(m.value, tag.bits, tag.signed)) return error.InvalidLayout;
-        out.* = .{ .name = .of(try a.dupeZ(u8, m.name)), .value = @bitCast(m.value), .attributes = .empty };
+        out.* = .{ .name = .of(try a.dupeSentinel(u8, m.name, 0)), .value = @bitCast(m.value), .attributes = .empty };
     }
     const t = try newType(self, spec.name);
     t.kind = .@"enum";
@@ -300,7 +300,7 @@ pub fn defineUnion(self: *Registry, spec: UnionSpec) Error!*const Type {
         if (arm.type.size > spec.size or arm.type.alignment > spec.alignment) return error.InvalidLayout;
         for (spec.arms[0..i]) |earlier| if (std.mem.eql(u8, earlier.name, arm.name)) return error.InvalidLayout;
         out.* = .{
-            .name = .of(try a.dupeZ(u8, arm.name)),
+            .name = .of(try a.dupeSentinel(u8, arm.name, 0)),
             .type = arm.type,
             .offset = 0,
             .default = null,
@@ -333,7 +333,7 @@ fn checkShape(size: usize, alignment: usize) Error!void {
 pub fn newType(self: *Registry, name: []const u8) Error!*Type {
     const a = self.arena.allocator();
     const t = try a.create(Type);
-    const owned = try a.dupeZ(u8, name);
+    const owned = try a.dupeSentinel(u8, name, 0);
     t.* = .{
         .name = .of(owned),
         .id = hashing.hashBytes(owned),

@@ -74,11 +74,11 @@ pub const Value = extern struct {
     pub fn of(pointer: anytype) Value {
         const info = @typeInfo(@TypeOf(pointer)).pointer;
         if (info.size != .one) @compileError("fluxion-reflect: Value.of takes a pointer to one value, as in Value.of(&player)");
-        if (info.is_volatile) @compileError("fluxion-reflect: a volatile value has to be read and written as one");
+        if (info.attrs.@"volatile") @compileError("fluxion-reflect: a volatile value has to be read and written as one");
         return .{
             .type = generate.typeOf(info.child),
             .ptr = @ptrCast(@constCast(pointer)),
-            .is_const = info.is_const,
+            .is_const = info.attrs.@"const",
         };
     }
 
@@ -254,17 +254,17 @@ pub fn writable(v: Value) Error!void {
 fn fromRaw(comptime T: type, raw_bits: u128) T {
     return switch (@typeInfo(T)) {
         .bool => raw_bits & 1 != 0,
-        .@"enum" => |e| @enumFromInt(@as(e.tag_type, @bitCast(@as(std.meta.Int(.unsigned, @bitSizeOf(e.tag_type)), @truncate(raw_bits))))),
+        .@"enum" => |e| @fromBackingInt(@as(e.tag_type, @bitCast(@as(@Int(.unsigned, @bitSizeOf(e.tag_type)), @truncate(raw_bits))))),
         .pointer => @ptrFromInt(@as(usize, @truncate(raw_bits))),
-        else => @bitCast(@as(std.meta.Int(.unsigned, @bitSizeOf(T)), @truncate(raw_bits))),
+        else => @bitCast(@as(@Int(.unsigned, @bitSizeOf(T)), @truncate(raw_bits))),
     };
 }
 
 fn toRaw(comptime T: type, value: T) u128 {
     return switch (@typeInfo(T)) {
         .bool => @intFromBool(value),
-        .@"enum" => |e| @as(std.meta.Int(.unsigned, @bitSizeOf(e.tag_type)), @bitCast(@intFromEnum(value))),
+        .@"enum" => |e| @as(@Int(.unsigned, @bitSizeOf(e.tag_type)), @bitCast(@backingInt(value))),
         .pointer => @intFromPtr(value),
-        else => @as(std.meta.Int(.unsigned, @bitSizeOf(T)), @bitCast(value)),
+        else => @as(@Int(.unsigned, @bitSizeOf(T)), @bitCast(value)),
     };
 }

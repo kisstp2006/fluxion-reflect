@@ -6,6 +6,7 @@
 //! as fluxion-json spells the type.
 
 const std = @import("std");
+const fx_meta = @import("../fx_meta.zig");
 
 const model = @import("../model.zig");
 const attr = @import("../attr.zig");
@@ -23,7 +24,7 @@ const refuse = generate.refuse;
 
 pub fn check(comptime T: type) void {
     if (hasDecl(T, "reflect_fields")) {
-        for (std.meta.fieldNames(@TypeOf(T.reflect_fields))) |name| {
+        for (fx_meta.fieldNames(@TypeOf(T.reflect_fields))) |name| {
             const known = switch (@typeInfo(T)) {
                 .@"struct", .@"union", .@"enum" => @hasField(T, name),
                 else => false,
@@ -95,7 +96,7 @@ fn attributes(comptime tuple: anytype) []const Attribute {
         @compileError("fluxion-reflect: attributes are a tuple of values, such as .{ reflect.attr.Doc{ .text = \"...\" } }");
     }
     return comptime blk: {
-        const fields = info.@"struct".fields;
+        const fields = fx_meta.structFields(info.@"struct");
         var out: [fields.len]Attribute = undefined;
         var n = 0;
         for (fields) |f| {
@@ -163,8 +164,14 @@ fn isArrayList(comptime T: type) bool {
     if (info != .@"struct" or !@hasField(T, "items") or !@hasField(T, "capacity")) return false;
     const items = @typeInfo(@FieldType(T, "items"));
     if (items != .pointer or items.pointer.size != .slice) return false;
-    const fields = info.@"struct".fields.len;
-    return fields == 2 or (fields == 3 and @hasField(T, "allocator"));
+    // A list is its items and capacity; the managed one has its allocator
+    // beside them and, since 0.17, a lock that catches a pointer kept across
+    // a growth. Anything else is a struct of its own.
+    inline for (info.@"struct".field_names) |name| {
+        if (!std.mem.eql(u8, name, "items") and !std.mem.eql(u8, name, "capacity") and
+            !std.mem.eql(u8, name, "allocator") and !std.mem.eql(u8, name, "pointer_stability")) return false;
+    }
+    return true;
 }
 
 fn isMap(comptime T: type) bool {
@@ -180,8 +187,8 @@ pub fn methodsOf(comptime T: type) List(Method) {
     const spec = T.reflect_methods;
     const listed = @typeInfo(@TypeOf(spec)).@"struct";
     return comptime blk: {
-        var out: [listed.fields.len]Method = undefined;
-        for (listed.fields, 0..) |f, i| {
+        var out: [fx_meta.structFields(listed).len]Method = undefined;
+        for (fx_meta.structFields(listed), 0..) |f, i| {
             out[i] = if (listed.is_tuple)
                 methodOf(T, methodName(T, @field(spec, f.name)), .{})
             else
@@ -207,38 +214,38 @@ fn methodOf(comptime T: type, comptime name: [:0]const u8, comptime source: anyt
     if (@typeInfo(F) != .@"fn") refuse(T, "reflect_methods names " ++ name ++ ", which is not a function");
     const info = @typeInfo(F).@"fn";
     if (info.is_generic) refuse(T, name ++ " is generic, so there is no one function to call");
-    if (info.calling_convention == .@"inline") refuse(T, name ++ " is inline, so it has no address to call");
-    const own = info.params.len - @intFromBool(takesSelf(T, info));
+    if (info.attrs.@"callconv" == .@"inline") refuse(T, name ++ " is inline, so it has no address to call");
+    const own = fx_meta.fnParams(info).len - @intFromBool(takesSelf(T, info));
     checkParams(T, name, own, source);
     return .{
         .name = .of(name),
         .type = typeOf(F),
         .function = @ptrCast(&thunks.Storage(function).pointer),
-        .invoke = if (info.is_var_args) null else &thunks.Invoker(F).invoke,
+        .invoke = if (info.attrs.varargs) null else &thunks.Invoker(F).invoke,
         .attributes = methodAttributes(T, name, info, own, source),
     };
 }
 
 /// An attribute list from a tuple of values, or an empty one.
 pub fn attributeList(comptime tuple: anytype) List(Attribute) {
-    if (@typeInfo(@TypeOf(tuple)).@"struct".fields.len == 0) return .empty;
+    if (fx_meta.structFields(@typeInfo(@TypeOf(tuple)).@"struct").len == 0) return .empty;
     return listOf(attributes(tuple));
 }
 
 /// A function's attributes, with what `attr.defaults` wrote made into
 /// `attr.Defaults` of the types of the last parameters. `own` is how many
 /// parameters a caller gives, `self` not among them.
-pub fn methodAttributes(comptime T: type, comptime name: []const u8, comptime info: std.builtin.Type.Fn, comptime own: usize, comptime source: anytype) List(Attribute) {
+pub fn methodAttributes(comptime T: type, comptime name: []const u8, comptime info: std.lang.Type.Fn, comptime own: usize, comptime source: anytype) List(Attribute) {
     return comptime blk: {
-        var out: []const Attribute = if (@typeInfo(@TypeOf(source)).@"struct".fields.len == 0) &.{} else attributes(source);
+        var out: []const Attribute = if (fx_meta.structFields(@typeInfo(@TypeOf(source)).@"struct").len == 0) &.{} else attributes(source);
         for (source) |entry| {
             if (!isDefaults(@TypeOf(entry))) continue;
             const values = entry.values;
-            const n = @typeInfo(@TypeOf(values)).@"struct".fields.len;
+            const n = fx_meta.structFields(@typeInfo(@TypeOf(values)).@"struct").len;
             if (n > own) refuse(T, std.fmt.comptimePrint("{s} has {d} parameters to give (self is implied), and attr.defaults gives {d}", .{ name, own, n }));
             var given: [n]attr.Defaults.Default = undefined;
             for (0..n) |i| {
-                const P = info.params[info.params.len - n + i].type orelse refuse(T, name ++ " has a parameter of no one type to give a default");
+                const P = fx_meta.fnParams(info)[fx_meta.fnParams(info).len - n + i].type orelse refuse(T, name ++ " has a parameter of no one type to give a default");
                 const held = defaults.hold(P, @as(P, values[i]));
                 given[i] = .{ .type = held.type, .value = held.value };
             }
@@ -251,9 +258,9 @@ pub fn methodAttributes(comptime T: type, comptime name: []const u8, comptime in
 }
 
 /// Whether a method's first parameter is its own type, or a pointer to it: `self`.
-fn takesSelf(comptime T: type, comptime info: std.builtin.Type.Fn) bool {
-    if (info.params.len == 0) return false;
-    const first = info.params[0].type orelse return false;
+fn takesSelf(comptime T: type, comptime info: std.lang.Type.Fn) bool {
+    if (fx_meta.fnParams(info).len == 0) return false;
+    const first = fx_meta.fnParams(info)[0].type orelse return false;
     if (first == T) return true;
     const p = @typeInfo(first);
     return p == .pointer and p.pointer.size == .one and p.pointer.child == T;

@@ -5,6 +5,7 @@
 //! given a place in the binary to live.
 
 const std = @import("std");
+const fx_meta = @import("../fx_meta.zig");
 
 const model = @import("../model.zig");
 const generate = @import("../generate.zig");
@@ -79,15 +80,15 @@ pub fn initialValue(comptime T: type) ?T {
         .vector => |v| if (initialValue(v.child)) |d| @as(T, @splat(d)) else null,
         .@"struct" => |s| blk: {
             var out: T = undefined;
-            for (s.fields) |f| {
+            for (fx_meta.structFields(s)) |f| {
                 if (f.is_comptime) continue;
                 @field(out, f.name) = f.defaultValue() orelse (initialValue(f.type) orelse break :blk null);
             }
             break :blk out;
         },
-        .@"enum" => |e| if (!e.is_exhaustive) @enumFromInt(0) else if (e.fields.len > 0) @field(T, e.fields[0].name) else null,
+        .@"enum" => |e| if (!(e.mode == .exhaustive)) @fromBackingInt(0) else if (fx_meta.enumFields(e).len > 0) @field(T, fx_meta.enumFields(e)[0].name) else null,
         .@"union" => |u| blk: {
-            for (u.fields) |f| if (initialValue(f.type)) |d| break :blk @unionInit(T, f.name, d);
+            for (fx_meta.unionFields(u)) |f| if (initialValue(f.type)) |d| break :blk @unionInit(T, f.name, d);
             break :blk null;
         },
         .error_union => |e| if (initialValue(e.payload)) |d| @as(T, d) else null,
@@ -97,9 +98,9 @@ pub fn initialValue(comptime T: type) ?T {
 
 fn emptySlice(comptime S: type) ?S {
     const p = @typeInfo(S).pointer;
-    if (p.alignment) |a| if (a > @alignOf(p.child)) return null;
+    if (p.attrs.@"align") |a| if (a > @alignOf(p.child)) return null;
     if (p.sentinel()) |s| {
-        if (!p.is_const) return null;
+        if (!p.attrs.@"const") return null;
         return &Static([0:s]p.child, .{}).held;
     }
     return &.{};

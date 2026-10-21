@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSL-1.0
 
 const std = @import("std");
+const fx_meta = @import("fx_meta.zig");
 const testing = std.testing;
 const hashing = @import("fluxion_hash");
 
@@ -24,7 +25,7 @@ test "a descriptor says what the compiler knows" {
     try testing.expectEqual(@as(u32, @alignOf(Player)), t.alignment);
     try testing.expectEqual(hashing.hashBytes(@typeName(Player)), t.id);
     try testing.expectEqual(@as(usize, 7), t.fields().len);
-    inline for (@typeInfo(Player).@"struct".fields, 0..) |f, i| {
+    inline for (fx_meta.structFields(@typeInfo(Player).@"struct"), 0..) |f, i| {
         const described = t.fields()[i];
         try testing.expectEqualStrings(f.name, described.name.slice());
         try testing.expectEqual(@as(usize, @offsetOf(Player, f.name)), described.offset);

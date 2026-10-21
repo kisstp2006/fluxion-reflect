@@ -77,7 +77,7 @@ const Reader = struct {
             if (c == ' ' or c == '\t' or c == '\n' or c == '\r') {
                 self.at += 1;
             } else if (std.mem.startsWith(u8, self.source[self.at..], "//")) {
-                self.at = std.mem.indexOfScalarPos(u8, self.source, self.at, '\n') orelse self.source.len;
+                self.at = std.mem.findScalarPos(u8, self.source, self.at, '\n') orelse self.source.len;
             } else break;
         }
     }
@@ -100,7 +100,7 @@ const Reader = struct {
     fn identifier(self: *Reader) ?[]const u8 {
         const rest = self.source[self.at..];
         if (std.mem.startsWith(u8, rest, "@\"")) {
-            const close = std.mem.indexOfScalarPos(u8, rest, 2, '"') orelse return null;
+            const close = std.mem.findScalarPos(u8, rest, 2, '"') orelse return null;
             self.at += close + 1;
             return rest[2..close];
         }
@@ -396,7 +396,7 @@ const Reader = struct {
                 },
                 ' ', '\t', '\n', '\r' => {},
                 '/' => if (std.mem.startsWith(u8, self.source[self.at..], "//")) {
-                    self.at = (std.mem.indexOfScalarPos(u8, self.source, self.at, '\n') orelse self.source.len) - 1;
+                    self.at = (std.mem.findScalarPos(u8, self.source, self.at, '\n') orelse self.source.len) - 1;
                 } else {
                     any = true;
                 },
