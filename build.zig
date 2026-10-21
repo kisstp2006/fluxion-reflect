@@ -152,7 +152,7 @@ fn cTestModule(b: *std.Build, reflect: *std.Build.Module, target: std.Build.Reso
 /// `wasm32-freestanding` fails the suite rather than a page.
 fn wasmCheck(b: *std.Build) *std.Build.Step.Compile {
     const target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .freestanding });
-    const reflect = reflectModule(b, target, .ReleaseSmall);
+    const reflect = reflectModule(b, target, .small);
     const m = b.createModule(.{
         .root_source_file = b.path("tests/wasm_check.zig"),
         .target = target,
