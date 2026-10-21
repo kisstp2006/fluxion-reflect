@@ -138,7 +138,7 @@ pub const Value = extern struct {
     pub fn get(self: Value, comptime T: type) ?T {
         if (!self.type.is(T)) return null;
         if (self.is_bit_field) {
-            if (comptime @bitSizeOf(T) <= 128) return fromRaw(T, self.raw());
+            if (comptime generate.hasBitLayout(T) and @bitSizeOf(T) <= 128) return fromRaw(T, self.raw());
             unreachable;
         }
         return @as(*const T, @ptrCast(@alignCast(self.ptr))).*;
@@ -148,7 +148,7 @@ pub const Value = extern struct {
         if (!self.type.is(T)) return error.TypeMismatch;
         try writable(self);
         if (self.is_bit_field) {
-            if (comptime @bitSizeOf(T) <= 128) return self.storeRaw(toRaw(T, value));
+            if (comptime generate.hasBitLayout(T) and @bitSizeOf(T) <= 128) return self.storeRaw(toRaw(T, value));
             unreachable;
         }
         @as(*T, @ptrCast(@alignCast(self.ptr))).* = value;

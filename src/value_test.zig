@@ -106,6 +106,17 @@ test "packed fields are bits, read and written in place" {
     try testing.expect(layer.as(u4) == null);
 }
 
+test "a value of a type with no layout in bits is read and written whole" {
+    // A slice, and a struct that is not packed, have no @bitSizeOf in Zig 0.17.
+    const Label = struct { text: []const u8, weight: u8 };
+    var label: Label = .{ .text = "one", .weight = 1 };
+    const v = Value.of(&label);
+    try testing.expectEqualStrings("one", v.get(Label).?.text);
+    try v.set(Label, .{ .text = "two", .weight = 2 });
+    try testing.expectEqual(@as(u8, 2), label.weight);
+    try testing.expectEqualStrings("two", (try v.field("text")).get([]const u8).?);
+}
+
 test "optionals, pointers and paths through them" {
     var target: Player = .{ .name = "Grace", .level = 9 };
     var player: Player = .{ .target = &target };

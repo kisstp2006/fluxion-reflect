@@ -77,7 +77,7 @@ pub fn isOpaque(comptime T: type) bool {
 /// Whether `@bitSizeOf` has an answer for a type. Zig 0.17 refuses it for a
 /// type that has no layout in bits: a slice, an optional of anything but a
 /// pointer, an error union, a struct or union that is not packed.
-fn hasBitLayout(comptime T: type) bool {
+pub fn hasBitLayout(comptime T: type) bool {
     return switch (@typeInfo(T)) {
         .@"struct" => |s| s.layout == .@"packed",
         .@"union" => |u| u.layout == .@"packed",
