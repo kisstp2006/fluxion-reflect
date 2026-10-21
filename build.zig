@@ -56,7 +56,7 @@ pub fn build(b: *std.Build) void {
     const examples_wanted = b.option(
         bool,
         "examples",
-        "Build the examples, and the test against fluxion-data (pulls fluxion-data)",
+        "Build the examples (default: only when this is the root package)",
     ) orelse (b.pkg_hash.len == 0);
     if (!examples_wanted) return;
 
@@ -85,20 +85,6 @@ pub fn build(b: *std.Build) void {
     const run_c_demo = b.addRunArtifact(c_demo);
     run_c_demo.step.dependOn(b.getInstallStep());
     b.step("example-c", "A C program describing its own types and reading them back").dependOn(&run_c_demo.step);
-
-    const data = b.lazyDependency("fluxion_data", .{ .target = target, .optimize = optimize }) orelse return;
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{
-        .name = "fluxion-reflect-data-tests",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/data_compat.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "fluxion_reflect", .module = mod },
-                .{ .name = "fluxion_data", .module = data.module("fluxion_data") },
-            },
-        }),
-    })).step);
 }
 
 fn reflectModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {

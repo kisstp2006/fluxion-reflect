@@ -386,7 +386,10 @@ where the bit fields' byte order has been compiled but not run.
 | [Fluxion Hash](https://github.com/kisstp2006/fluxion-hash) | `Type.id` (xxHash of the name), `fingerprint` (of the schema text, streamed), and `Value.hash`, which agrees with its `hashValue` |
 | [Fluxion Text](https://github.com/kisstp2006/fluxion-text) | numbers read from text, and every "did you mean" |
 | [Fluxion JSON](https://github.com/kisstp2006/fluxion-json) | `reflect.json`: its `Writer` and `Reader`, JSON text and CBOR |
-| [Fluxion Data](https://github.com/kisstp2006/fluxion-data) | only in the tests, fetched lazily: that the fingerprints agree with the ones in its files |
+
+Fluxion Data is not one of them. That the fingerprints agree with the ones in
+its files is tested in [Fluxion Examples](https://github.com/kisstp2006/fluxion-examples),
+which has both libraries; neither depends on the other.
 
 Looked at and not needed: Fluxion Dyn (plugins are the obvious next use - a
 game library hands its descriptors to an editor through the C ABI - but that
