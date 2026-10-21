@@ -9,18 +9,18 @@
         // A type's id is its name hashed, its fingerprint the schema text
         // hashed, and `Value.hash` the value hashed as `hashValue` would.
         .fluxion_hash = .{
-            .url = "git+https://github.com/kisstp2006/fluxion-hash#6e14cc7cd939bdab2fe1def353184ddaf2c1dd71",
-            .hash = "fluxion_hash-0.2.0-Zu5209GkBgBTxoqbBlfDWB1tTWxCU9GDKznWtvH_PEpe",
+            .url = "git+https://github.com/kisstp2006/fluxion-hash#b2f1f740ae567b5ce15713147a9eab484bc80bd9",
+            .hash = "fluxion_hash-0.2.1-Zu5200OjBgBp1KeI0Y12ZpzROuPEomiLELMvnQIOgKtG",
         },
         // Numbers read from text, and "did you mean" for a name not found.
         .fluxion_text = .{
-            .url = "git+https://github.com/kisstp2006/fluxion-text#b3bf538680f7bbac3289dd5f7c515f71a64fc4e1",
-            .hash = "fluxion_text-0.2.0-cIhfikK4AgC4xLSqcoGvgWraSbHBiPZ9TSG7ninDGxai",
+            .url = "git+https://github.com/kisstp2006/fluxion-text#c59aada73d5119118a164a546a556d656dede852",
+            .hash = "fluxion_text-0.2.1-cIhfipu2AgCEptW3M1bZpWSOuwKLB2s5WzCyOwE6GGZQ",
         },
         // Values as JSON and CBOR, spelt as it spells the Zig types.
         .fluxion_json = .{
-            .url = "git+https://github.com/kisstp2006/fluxion-json#39a18ea70fb5c54a572c6234e1bc53ef165906c3",
-            .hash = "fluxion_json-0.2.0-sFlLPTioBQA0hflY2bVP7SfvF9fFjGFQl6-JfxB7ds0c",
+            .url = "git+https://github.com/kisstp2006/fluxion-json#958bee857864ed67c5ab07aa31500523527eef77",
+            .hash = "fluxion_json-0.2.2-sFlLPf6lBQCIZYWf92i7s8T64kJ8c8098OxtuDjPed19",
         },
     },
     .paths = .{
