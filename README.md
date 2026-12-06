@@ -426,6 +426,7 @@ zig build test-bin     # the test binaries into zig-out/test, to run elsewhere
 zig build example      # a tour in Zig
 zig build example-c    # a C program describing its own types
 zig build docs         # API docs into zig-out/docs
+zig build bench        # reflection timed (-- --out reflect.json writes fluxion-bench-v1)
 node tests/web.mjs     # after zig build: the browser build's self-check
 ```
 

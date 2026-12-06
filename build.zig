@@ -53,6 +53,21 @@ pub fn build(b: *std.Build) void {
     });
     b.step("docs", "Generate API documentation into zig-out/docs").dependOn(&install_docs.step);
 
+    // zig build bench [-- --out reflect.json]: reflection as an editor and a
+    // save system use it, on components made from a fixed seed. Always
+    // optimised, the library and its dependencies included: a debug build's
+    // timings say nothing.
+    const bench_optimize: std.lang.Optimize = if (optimize == .debug) .fast else optimize;
+    const bench = b.addExecutable(.{ .name = "fluxion-reflect-bench", .root_module = b.createModule(.{
+        .root_source_file = b.path("bench/bench.zig"),
+        .target = target,
+        .optimize = bench_optimize,
+        .imports = &.{.{ .name = "fluxion_reflect", .module = reflectModule(b, target, bench_optimize) }},
+    }) });
+    const run_bench = b.addRunArtifact(bench);
+    run_bench.addPassthruArgs();
+    b.step("bench", "Time field access, calls, the registry, ZON and JSON through reflection").dependOn(&run_bench.step);
+
     const examples_wanted = b.option(
         bool,
         "examples",
