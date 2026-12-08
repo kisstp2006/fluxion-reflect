@@ -418,6 +418,13 @@ static fx_reflect_status convert_value(const fx_reflect_value *to, const fx_refl
     fx_reflect_status s;
     if (to->flags & FX_REFLECT_CONST) return FX_REFLECT_READ_ONLY;
     if (depth > WALK_DEPTH) return FX_REFLECT_UNSUPPORTED;
+    /* A number into a number, as a call's arguments mostly are. */
+    if (FX_LIKELY(!from->via && from->ptr && (b->kind == FX_REFLECT_INT || b->kind == FX_REFLECT_FLOAT) &&
+                  (a->kind == FX_REFLECT_INT || a->kind == FX_REFLECT_FLOAT))) {
+        num n;
+        read_num(b, from->ptr, &n);
+        return set_num(to, &n);
+    }
     if ((s = load(from, &ft, &fp))) return s;
     if (fx_reflect_type_same(a, b)) return store(to, fp);
     fx_reflect_value f = {b, (void *)fp, NULL, FX_REFLECT_CONST};

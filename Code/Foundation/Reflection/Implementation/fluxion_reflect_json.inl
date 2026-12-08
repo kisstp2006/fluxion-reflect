@@ -73,10 +73,19 @@ static FX_NOINLINE fx_reflect_status call_slow(const fx_reflect_method *m, const
         uintptr_t at = align_up((uintptr_t)room.bytes + used, p->type->alignment);
         if (at + p->type->size > (uintptr_t)room.bytes + sizeof room.bytes) return FX_REFLECT_UNSUPPORTED;
         used = at + p->type->size - (uintptr_t)room.bytes;
+        argv[first + i] = (void *)at;
+        /* A number into a number, as most arguments are, written here: the
+         * general conversion is a large function to go into for it. */
+        if (!args[i].via && args[i].ptr && (p->type->kind == FX_REFLECT_INT || p->type->kind == FX_REFLECT_FLOAT) &&
+            (args[i].type->kind == FX_REFLECT_INT || args[i].type->kind == FX_REFLECT_FLOAT)) {
+            num v;
+            read_num(args[i].type, args[i].ptr, &v);
+            if (write_num(p->type, (void *)at, &v)) return FX_REFLECT_ARGUMENT_TYPE;
+            continue;
+        }
         memcpy((void *)at, p->type->default_value, p->type->size);
         fx_reflect_value slot = {p->type, (void *)at, NULL, 0};
         if (convert_value(&slot, &args[i], NULL, 0)) return FX_REFLECT_ARGUMENT_TYPE;
-        argv[first + i] = (void *)at;
     }
     if (rt && rt->size) {
         if (result && result->type == rt && !result->via && !result->flags && result->ptr) {

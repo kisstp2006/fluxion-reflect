@@ -66,6 +66,8 @@ public static unsafe class FluxionReflect
 public readonly unsafe struct ReflectType(void* handle) : IEquatable<ReflectType>
 {
     internal readonly void* Handle = handle;
+    /// <summary>The native <c>fx_reflect_type*</c>, for another library's C API.</summary>
+    public nint Pointer => (nint)Handle;
     public bool IsNull => Handle == null;
     public ReflectKind Kind => (ReflectKind)fx_reflect_type_kind(Handle);
     public string Name => fx_reflect_type_name(Handle).ToString();
@@ -216,6 +218,8 @@ public sealed unsafe class Registry : IDisposable
 {
     internal void* Handle;
     private readonly Dictionary<Type, ReflectType> clr = [];
+    /// <summary>The native <c>fx_reflect_registry*</c>, for another library's C API.</summary>
+    public nint Pointer => (nint)Handle;
 
     public Registry()
     {
