@@ -2,12 +2,15 @@
 
 .{
     .name = .fluxion_reflect,
-    .version = "0.2.2",
+    .version = "0.3.0",
     .minimum_zig_version = "0.17.0",
     .fingerprint = 0x9498e944ffa50d03,
     .dependencies = .{
-        // A type's id is its name hashed, its fingerprint the schema text
-        // hashed, and `Value.hash` the value hashed as `hashValue` would.
+        .fluxion_foundation = .{
+            .url = "git+https://github.com/kisstp2006/fluxion-foundation#9d0b64f90f89fbb0ad933b94d812b7b4372d1cf9",
+            .hash = "fluxion_foundation-0.1.0-mkzx8AyyAQCLaiu3DRcKkF_L0lcV6kkESZhzosA5Qf_o",
+        },
+        // A type's id is its name hashed, its fingerprint the schema text hashed.
         .fluxion_hash = .{
             .url = "git+https://github.com/kisstp2006/fluxion-hash#b809ff5dbf2781f6c1efa37b2eb94f78136bb651",
             .hash = "fluxion_hash-0.2.2-Zu5201GiCQDL_GnbpExZzt0AE_P980LnPnS-5W52L78I",
@@ -17,7 +20,7 @@
             .url = "git+https://github.com/kisstp2006/fluxion-text#d837b966dee4f3f7b5a31fb647de634e3b3952ab",
             .hash = "fluxion_text-0.2.1-cIhfitKbBQAdrhS0sjKXWMmeZbQOdZvRsMJ4EZ0i956C",
         },
-        // Values as JSON and CBOR, spelt as it spells the Zig types.
+        // Values as JSON and CBOR.
         .fluxion_json = .{
             .url = "git+https://github.com/kisstp2006/fluxion-json#7ea7e3c200cb47f76c3056e995f268ed4da40d77",
             .hash = "fluxion_json-0.3.0-sFlLPTPzCAAdlyo9fJbMDSN7IZGgAhHo_F6PeQJ15w4P",
@@ -26,10 +29,9 @@
     .paths = .{
         "build.zig",
         "build.zig.zon",
-        "src",
-        "include",
-        "examples",
-        "tests",
+        "Code",
+        "UnitTests",
+        "Tools",
         "README.md",
         "LICENSE",
     },

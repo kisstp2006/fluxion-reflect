@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PackageId>Fluxion.Reflect</PackageId>
+    <Version>0.3.0</Version>
+    <Description>C# API for the Fluxion Reflect C core: types described at run time, C# structs and enums among them, and values read, written, called and serialized through them.</Description>
+    <!-- Where the shared library is: `zig build native` puts it in zig-out/bin (Windows) or zig-out/lib. -->
+    <FluxionReflectNativeDir Condition="'$(FluxionReflectNativeDir)' == '' and '$(OS)' == 'Windows_NT'">$(MSBuildThisFileDirectory)../../../../zig-out/bin</FluxionReflectNativeDir>
+    <FluxionReflectNativeDir Condition="'$(FluxionReflectNativeDir)' == ''">$(MSBuildThisFileDirectory)../../../../zig-out/lib</FluxionReflectNativeDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(FluxionReflectNativeDir)/*fluxion_reflect.so;$(FluxionReflectNativeDir)/*fluxion_reflect.dylib;$(FluxionReflectNativeDir)/*fluxion_reflect.dll"
+          Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

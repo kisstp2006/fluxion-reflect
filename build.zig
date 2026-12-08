@@ -2,182 +2,120 @@
 
 const std = @import("std");
 
+const c_flags: []const []const u8 = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror" };
+const c_shared_flags: []const []const u8 = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror", "-DFX_REFLECT_SHARED", "-DFX_REFLECT_BUILD" };
+const core_dir = "Code/Foundation/Reflection/";
+const test_dir = "UnitTests/FoundationTest/Reflection/";
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+    // The core is always optimised: a Debug build of it says nothing.
+    const core_optimize: std.lang.Optimize = if (optimize == .debug) .fast else optimize;
+    const json = b.dependency("fluxion_json", .{ .target = target, .optimize = core_optimize });
+    const json_static = nativeOf(json, "fluxion_json_static");
 
-    const mod = reflectModule(b, target, optimize);
+    const static = coreLibrary(b, target, core_optimize, "fluxion_reflect_static", .static);
+    const shared = coreLibrary(b, target, core_optimize, "fluxion_reflect", .dynamic);
+    shared.root_module.linkLibrary(json_static);
+    const native = b.step("native", "Build the C core as a static and a shared library, with its header");
+    native.dependOn(&b.addInstallArtifact(static, .{}).step);
+    // wasm has no stable shared libraries: a page links the static one.
+    if (!target.result.cpu.arch.isWasm()) native.dependOn(&b.addInstallArtifact(shared, .{}).step);
+    b.getInstallStep().dependOn(native);
 
-    // The C library: `zig build` installs it with the header, for a program
-    // written in C to link.
-    const lib = b.addLibrary(.{
-        .name = "fluxion_reflect",
-        .linkage = .static,
-        .root_module = cLibraryModule(b, mod, target, optimize),
-    });
-    lib.installHeadersDirectory(b.path("include"), "", .{});
-    b.installArtifact(lib);
+    // zig build test: the C API from C.
+    const c_test = program(b, target, optimize, "fluxion-reflect-c-tests", test_dir ++ "native_c.c", &.{ static, json_static });
+    const run_c_test = b.addRunArtifact(c_test);
+    run_c_test.expectExitCode(0);
+    b.step("test", "Run the C API tests").dependOn(&run_c_test.step);
 
-    const test_step = b.step("test", "Run the test suite");
-    const test_bin_step = b.step("test-bin", "Build the test binaries into zig-out/test, to run on another machine");
-    const suites = [_]*std.Build.Step.Compile{
-        b.addTest(.{ .name = "fluxion-reflect-tests", .root_module = mod }),
-        b.addTest(.{ .name = "fluxion-reflect-c-tests", .root_module = cTestModule(b, mod, target, optimize) }),
-    };
-    for (suites) |suite| {
-        // Android 15 devices page memory 16 KB at a time, and refuse to load
-        // a program aligned for 4 KB.
-        if (target.result.abi.isAndroid()) suite.link_z_max_page_size = 16384;
-        test_step.dependOn(&b.addRunArtifact(suite).step);
-        test_bin_step.dependOn(&b.addInstallArtifact(suite, .{ .dest_dir = .{ .override = .{ .custom = "test" } } }).step);
-    }
-    test_step.dependOn(&wasmCheck(b).step);
-
-    // The same suite under WebAssembly: built for wasm32-wasi and run by
-    // Node, which is what a browser build is short of only the page.
-    const wasi_step = b.step("test-wasm", "Run the test suite as WebAssembly, under Node");
-    const wasi = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .wasi });
-    const wasi_mod = reflectModule(b, wasi, optimize);
-    for ([_]*std.Build.Module{ wasi_mod, cTestModule(b, wasi_mod, wasi, optimize) }, [_][]const u8{ "fluxion-reflect-tests", "fluxion-reflect-c-tests" }) |m, name| {
-        const run = b.addSystemCommand(&.{ "node", "--no-warnings" });
-        run.addFileArg2(b.path("tests/wasi.mjs"), .{});
-        run.addArtifactArg2(b.addTest(.{ .name = name, .root_module = m }), .{});
-        wasi_step.dependOn(&run.step);
-    }
-
-    const docs_lib = b.addLibrary(.{ .name = "fluxion-reflect", .root_module = mod });
-    const install_docs = b.addInstallDirectory(.{
-        .source_dir = docs_lib.getEmittedDocs(),
-        .install_dir = .prefix,
-        .install_subdir = "docs",
-    });
-    b.step("docs", "Generate API documentation into zig-out/docs").dependOn(&install_docs.step);
-
-    // zig build bench [-- --out reflect.json]: reflection as an editor and a
-    // save system use it, on components made from a fixed seed. Always
-    // optimised, the library and its dependencies included: a debug build's
-    // timings say nothing.
-    const bench_optimize: std.lang.Optimize = if (optimize == .debug) .fast else optimize;
-    const bench = b.addExecutable(.{ .name = "fluxion-reflect-bench", .root_module = b.createModule(.{
-        .root_source_file = b.path("bench/bench.zig"),
-        .target = target,
-        .optimize = bench_optimize,
-        .imports = &.{.{ .name = "fluxion_reflect", .module = reflectModule(b, target, bench_optimize) }},
-    }) });
+    // zig build bench [-- --out reflect.json --only NAME --rounds N]
+    const bench = program(b, target, core_optimize, "fluxion-reflect-bench", "Tools/Bench/bench.c", &.{ static, json_static });
+    b.installArtifact(bench);
     const run_bench = b.addRunArtifact(bench);
     run_bench.addPassthruArgs();
-    b.step("bench", "Time field access, calls, the registry, ZON and JSON through reflection").dependOn(&run_bench.step);
+    b.step("bench", "Time fields, paths, calls, the registry and JSON through reflection").dependOn(&run_bench.step);
 
-    const examples_wanted = b.option(
-        bool,
-        "examples",
-        "Build the examples (default: only when this is the root package)",
-    ) orelse (b.pkg_hash.len == 0);
-    if (!examples_wanted) return;
+    // zig build test-managed: the C# layer against the shared library.
+    const dotnet = b.option([]const u8, "dotnet", "Path to the .NET SDK's dotnet") orelse "dotnet";
+    const managed = b.addSystemCommand(&.{ dotnet, "run", "--project" });
+    managed.addFileArg(b.path(test_dir ++ "Managed/Fluxion.Reflect.Tests.csproj"));
+    managed.addArgs(&.{ "--configuration", "Release" });
+    managed.addDirectoryArg2(shared.getEmittedBin().dirname(), .{ .prefix = "--property:FluxionReflectNativeDir=", .make_absolute = true });
+    b.step("test-managed", "Run the C# layer's tests (.NET 10)").dependOn(&managed.step);
 
-    const demo_mod = b.createModule(.{
-        .root_source_file = b.path("examples/demo.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "fluxion_reflect", .module = mod }},
-    });
-    const demo = b.addExecutable(.{ .name = "fluxion-reflect-demo", .root_module = demo_mod });
-    b.installArtifact(demo);
-    const run_demo = b.addRunArtifact(demo);
-    run_demo.step.dependOn(b.getInstallStep());
-    run_demo.addPassthruArgs();
-    b.step("example", "A tour: descriptors, values, paths, text, calls, the registry, JSON").dependOn(&run_demo.step);
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{
-        .name = "fluxion-reflect-demo-tests",
-        .root_module = demo_mod,
-    })).step);
-
-    const c_demo_mod = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true });
-    c_demo_mod.addCSourceFile(.{ .file = b.path("examples/c_demo.c"), .flags = c_flags });
-    c_demo_mod.linkLibrary(lib);
-    const c_demo = b.addExecutable(.{ .name = "fluxion-reflect-c-demo", .root_module = c_demo_mod });
-    b.installArtifact(c_demo);
-    const run_c_demo = b.addRunArtifact(c_demo);
-    run_c_demo.step.dependOn(b.getInstallStep());
-    b.step("example-c", "A C program describing its own types and reading them back").dependOn(&run_c_demo.step);
+    // zig build test-c3: the C3 module's tests, against the static library.
+    const c3c = b.option([]const u8, "c3c", "Path to the C3 compiler (c3c)") orelse "c3c";
+    const c3 = b.addSystemCommand(&.{ c3c, "compile-test", "--test-quiet" });
+    c3.addFileArg2(b.path(core_dir ++ "C3/fluxion_reflect.c3"), .{ .make_absolute = true });
+    c3.addFileArg2(b.path(test_dir ++ "fluxion_reflect_test.c3"), .{ .make_absolute = true });
+    for ([_]*std.Build.Step.Compile{ static, json_static }) |lib| {
+        c3.addArg("-l");
+        c3.addFileArg2(lib.getEmittedBin(), .{ .make_absolute = true });
+    }
+    c3.addArg("--obj-out");
+    _ = c3.addOutputDirectoryArg2("c3-obj", .{ .make_absolute = true });
+    c3.addArg("-o");
+    _ = c3.addOutputFileArg2("fluxion-reflect-c3-tests", .{ .make_absolute = true });
+    const c3_scratch = b.addWriteFiles();
+    _ = c3_scratch.add("README", "c3c working directory");
+    c3.setCwd(c3_scratch.getDirectory());
+    b.step("test-c3", "Run the C3 module's tests").dependOn(&c3.step);
 }
 
-fn reflectModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) *std.Build.Module {
-    const hash = b.dependency("fluxion_hash", .{ .target = target, .optimize = optimize });
-    const text = b.dependency("fluxion_text", .{ .target = target, .optimize = optimize });
-    const json = b.dependency("fluxion_json", .{ .target = target, .optimize = optimize });
-    const imports: []const std.Build.Module.Import = &.{
-        .{ .name = "fluxion_hash", .module = hash.module("fluxion_hash") },
-        .{ .name = "fluxion_text", .module = text.module("fluxion_text") },
-        .{ .name = "fluxion_json", .module = json.module("fluxion_json") },
-    };
-    const options: std.Build.Module.CreateOptions = .{
-        .root_source_file = b.path("src/root.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = imports,
-    };
-    // Only the module built for the target asked for is the one consumers
-    // import; the others are the same source built for the tests' targets.
-    if (b.modules.get("fluxion_reflect") == null) return b.addModule("fluxion_reflect", options);
-    return b.createModule(options);
+/// A library a dependency builds for its `native` step.
+fn nativeOf(dep: *std.Build.Dependency, name: []const u8) *std.Build.Step.Compile {
+    const native = dep.builder.top_level_steps.get("native") orelse @panic("no native step");
+    for (native.step.dependencies.items) |step| {
+        const install = step.cast(std.Build.Step.InstallArtifact) orelse continue;
+        if (std.mem.eql(u8, install.artifact.name, name)) return install.artifact;
+    }
+    std.debug.panic("no {s} in the native step", .{name});
 }
 
-/// The root of the C library: a module whose only job is to reach
-/// `reflect.c`, which is what puts its exported functions in the archive.
-fn cLibraryModule(b: *std.Build, reflect: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) *std.Build.Module {
-    return b.createModule(.{
-        .root_source_file = b.addWriteFiles().add("fluxion_reflect_c.zig",
-            \\comptime {
-            \\    _ = @import("fluxion_reflect").c;
-            \\}
-        ),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "fluxion_reflect", .module = reflect }},
-    });
+fn coreLibrary(
+    b: *std.Build,
+    target: std.Build.ResolvedTarget,
+    optimize: std.lang.Optimize,
+    name: []const u8,
+    linkage: std.builtin.LinkMode,
+) *std.Build.Step.Compile {
+    const m = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true, .pic = true });
+    includes(b, m);
+    m.addCSourceFile(.{ .file = b.path(core_dir ++ "Implementation/fluxion_reflect.c"), .flags = if (linkage == .dynamic) c_shared_flags else c_flags });
+    const lib = b.addLibrary(.{ .name = name, .linkage = linkage, .root_module = m });
+    // Its stack probes (__chkstk_ms on Windows) come from compiler-rt, which a
+    // C3 or C program linking the static library would not otherwise have.
+    if (linkage == .static) lib.bundle_compiler_rt = true;
+    lib.installHeader(b.path(core_dir ++ "fluxion_reflect.h"), "fluxion_reflect.h");
+    lib.installHeader(b.dependency("fluxion_foundation", .{}).path("Code/Foundation/Basics/fluxion_basics.h"), "fluxion_basics.h");
+    return lib;
 }
 
-const c_flags: []const []const u8 = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror" };
-
-/// The C half of the C API test, one file for each header it tests.
-fn addCTest(b: *std.Build, m: *std.Build.Module) void {
-    m.addIncludePath(b.path("include"));
-    m.addCSourceFiles(.{
-        .root = b.path("tests/c"),
-        .files = &.{ "check.c", "describe.c", "types.c", "values.c", "calls.c", "json.c", "registry.c", "layouts.c", "run.c" },
-        .flags = c_flags,
-    });
+/// A C program over the static libraries.
+fn program(
+    b: *std.Build,
+    target: std.Build.ResolvedTarget,
+    optimize: std.lang.Optimize,
+    name: []const u8,
+    file: []const u8,
+    libs: []const *std.Build.Step.Compile,
+) *std.Build.Step.Compile {
+    const m = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true });
+    includes(b, m);
+    m.addCSourceFile(.{ .file = b.path(file), .flags = c_flags });
+    for (libs) |lib| m.linkLibrary(lib);
+    return b.addExecutable(.{ .name = name, .root_module = m });
 }
 
-/// The C API from C: `tests/c` beside the Zig half that calls it.
-fn cTestModule(b: *std.Build, reflect: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) *std.Build.Module {
-    const m = b.createModule(.{
-        .root_source_file = b.path("tests/c_api.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "fluxion_reflect", .module = reflect }},
-    });
-    addCTest(b, m);
-    return m;
-}
-
-/// The library and its C API built for a browser, with the C half of the C
-/// test beside them, so a change that would not compile for
-/// `wasm32-freestanding` fails the suite rather than a page.
-fn wasmCheck(b: *std.Build) *std.Build.Step.Compile {
-    const target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .freestanding });
-    const reflect = reflectModule(b, target, .small);
-    const m = b.createModule(.{
-        .root_source_file = b.path("tests/wasm_check.zig"),
-        .target = target,
-        .optimize = .small,
-        .imports = &.{.{ .name = "fluxion_reflect", .module = reflect }},
-    });
-    addCTest(b, m);
-    const check = b.addExecutable(.{ .name = "fluxion-reflect-wasm-check", .root_module = m });
-    check.entry = .disabled;
-    check.rdynamic = true;
-    b.getInstallStep().dependOn(&b.addInstallArtifact(check, .{ .dest_dir = .{ .override = .{ .custom = "web" } } }).step);
-    return check;
+/// The library's own header, the Foundation's (basics, tests), and
+/// fluxion-hash's, fluxion-text's and fluxion-json's.
+fn includes(b: *std.Build, m: *std.Build.Module) void {
+    m.addIncludePath(b.path(core_dir));
+    const foundation = b.dependency("fluxion_foundation", .{});
+    for ([_][]const u8{ "Basics", "Testing" }) |dir| m.addIncludePath(foundation.path(b.fmt("Code/Foundation/{s}", .{dir})));
+    m.addIncludePath(b.dependency("fluxion_hash", .{}).path("Code/Foundation/Hashing"));
+    m.addIncludePath(b.dependency("fluxion_text", .{}).path("Code/Foundation/Strings"));
+    m.addIncludePath(b.dependency("fluxion_json", .{}).path("Code/Foundation/Serialization"));
 }
