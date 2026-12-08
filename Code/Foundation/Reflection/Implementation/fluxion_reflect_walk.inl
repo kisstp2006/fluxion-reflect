@@ -576,6 +576,19 @@ static void put_number(text_out *o, const char *format, unsigned long long x) {
     put_text(o, digits, (size_t)snprintf(digits, sizeof digits, format, x));
 }
 
+/* A record of nothing but bit fields, one after another from bit 0: a packed
+ * struct, its integer as many bits as they are; 0 for any other. */
+static uint64_t packed_bits(const fx_reflect_type *t) {
+    uint64_t at = 0;
+    for (size_t i = 0; i < t->field_count; i++) {
+        const fx_reflect_field *f = &t->fields[i];
+        if (f->get) continue;
+        if (!f->bit_size || f->offset * 8u + f->bit_offset != at) return 0;
+        at += f->bit_size;
+    }
+    return at;
+}
+
 static void describe_at(text_out *o, const fx_reflect_type *t, const fx_reflect_type **open, size_t depth) {
     for (size_t i = 0; i < depth; i++)
         if (open[i] == t) return put_str(o, t->name);
@@ -620,7 +633,9 @@ static void describe_at(text_out *o, const fx_reflect_type *t, const fx_reflect_
     default: break;
     }
     bool record = t->kind == FX_REFLECT_RECORD;
-    put_c(o, record ? "struct{" : t->key || (t->traits & T_OPS) ? "union{" : "untagged union{");
+    uint64_t packed = record ? packed_bits(t) : 0;
+    if (packed) put_number(o, "packed(u%llu){", packed);
+    else put_c(o, record ? "struct{" : t->key || (t->traits & T_OPS) ? "union{" : "untagged union{");
     size_t written = 0;
     for (size_t i = 0; i < t->field_count; i++) {
         const fx_reflect_field *f = &t->fields[i];
