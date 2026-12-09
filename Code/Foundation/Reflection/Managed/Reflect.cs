@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSL-1.0
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -397,7 +398,8 @@ public sealed unsafe class Registry : IDisposable
     /// ReflectStr, or a struct or enum described before), at the offset the runtime
     /// gives it. Names are the fields' own.
     /// </summary>
-    public ReflectType Record<T>(string? name = null, ReflectType @base = default, params ReadOnlySpan<MethodSpec> methods) where T : unmanaged
+    public ReflectType Record<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.NonPublicFields)] T>(
+        string? name = null, ReflectType @base = default, params ReadOnlySpan<MethodSpec> methods) where T : unmanaged
     {
         var fields = typeof(T).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         var descs = new fx_reflect_field_desc[fields.Length];
