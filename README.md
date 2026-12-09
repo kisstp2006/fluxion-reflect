@@ -149,6 +149,22 @@ the table behind it. And the Zig implementation found `heal` at compile time,
 because the type was known there; this one looks it up at run time, through
 a cache of the name last asked for, and is still a little faster.
 
+The C# layer against .NET's reflection, ten thousand values of an older
+struct carried into a newer one field by field by name - reordered, a field
+widened, one added (`Tools/Bench/Managed`, best of seven, two runs each):
+
+| | JIT | NativeAOT |
+| --- | --- | --- |
+| `ConvertFrom` | 227 - 256 ns a value | 229 - 273 ns a value |
+| `FieldInfo`'s `GetValue` and `SetValue` | 417 - 427 ns a value | 344 - 360 ns a value |
+| a method emitted for the pair of types | 5.5 ns a value | - |
+
+`ConvertFrom` is 1.3 to 1.9 times as fast as `FieldInfo`, but a method
+emitted for the pair is forty times as fast again, and is ready sooner
+(5.6 us against 10.3 us to describe both types here). Where code can be
+emitted, as in a development reload, emitting wins; `ConvertFrom` is for
+where it can't - under NativeAOT - and for types only a registry knows.
+
 ZON, Zig's object notation, is gone with the Zig implementation: it is Zig's
 own format, and JSON and CBOR say the same things in every language.
 
@@ -197,6 +213,7 @@ zig build bench                 # fields, paths, calls, the registry and JSON ti
 zig build native                # the C core as a shared and a static library, with its header
 zig build test-c3 -Dc3c=<c3c>   # the C3 module
 zig build test-managed          # the C# layer (.NET 10)
+dotnet run -c Release --project Tools/Bench/Managed/Fluxion.Reflect.Bench  # the C# layer against .NET's reflection
 ```
 
 ## Licence
