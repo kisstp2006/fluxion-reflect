@@ -431,6 +431,56 @@ fx_reflect_status fx_reflect_registry_alias(fx_reflect_registry *r, const char *
     return put_type(r, (fx_reflect_str){copy, len}, t, false);
 }
 
+static bool among(const void *item, const fx_reflect_type *const *gone, size_t n) {
+    for (size_t i = 0; i < n; i++)
+        if (item == gone[i]) return true;
+    return false;
+}
+
+/* t's entries but those of a type in gone, in new slots: NULL when out of memory. */
+static entry *without(const table *t, const fx_reflect_type *const *gone, size_t n, size_t *count) {
+    entry *slots = calloc(t->cap ? t->cap : 1, sizeof *slots);
+    if (!slots) return NULL;
+    *count = 0;
+    for (size_t i = 0; i < t->cap; i++) {
+        if (!t->slots[i].item || among(t->slots[i].item, gone, n)) continue;
+        size_t j = t->slots[i].hash & (t->cap - 1);
+        while (slots[j].item) j = (j + 1) & (t->cap - 1);
+        slots[j] = t->slots[i];
+        (*count)++;
+    }
+    return slots;
+}
+
+fx_reflect_status fx_reflect_registry_retire(fx_reflect_registry *r, const char *name, size_t len) {
+    const fx_reflect_type *t = fx_reflect_registry_find(r, name, len);
+    if (!t) return FX_REFLECT_UNKNOWN_TYPE;
+    const fx_reflect_type **gone = malloc((r->count + 1) * sizeof *gone);
+    if (!gone) return FX_REFLECT_OUT_OF_MEMORY;
+    size_t n = 0;
+    gone[n++] = t;
+    /* A built type is listed after what it is built over. */
+    for (size_t i = 0; i < r->count; i++)
+        if (r->list[i] != t && (among(r->list[i]->child, gone, n) || among(r->list[i]->key, gone, n))) gone[n++] = r->list[i];
+    size_t type_count, id_count;
+    entry *types = without(&r->types, gone, n, &type_count), *ids = types ? without(&r->ids, gone, n, &id_count) : NULL;
+    if (!ids) {
+        free(types);
+        free(gone);
+        return FX_REFLECT_OUT_OF_MEMORY;
+    }
+    free(r->types.slots);
+    free(r->ids.slots);
+    r->types.slots = types, r->types.count = type_count;
+    r->ids.slots = ids, r->ids.count = id_count;
+    size_t kept = 0;
+    for (size_t i = 0; i < r->count; i++)
+        if (!among(r->list[i], gone, n)) r->list[kept++] = r->list[i];
+    r->count = kept;
+    free(gone);
+    return FX_REFLECT_OK;
+}
+
 const fx_reflect_type *fx_reflect_registry_find(const fx_reflect_registry *r, const char *name, size_t len) {
     const entry *e = table_get(&r->types, name_hash64(name, len), name, len);
     return e ? e->item : NULL;

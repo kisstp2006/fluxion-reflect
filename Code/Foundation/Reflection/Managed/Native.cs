@@ -180,6 +180,7 @@ internal static unsafe partial class Native
     [LibraryImport(Lib)][UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])] internal static partial int fx_reflect_registry_create(void** r);
     [LibraryImport(Lib)][UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])] internal static partial void fx_reflect_registry_destroy(void* r);
     [LibraryImport(Lib)][UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])] internal static partial int fx_reflect_registry_alias(void* r, byte* name, nuint len, void* t);
+    [LibraryImport(Lib)][UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])] internal static partial int fx_reflect_registry_retire(void* r, byte* name, nuint len);
     [LibraryImport(Lib)][UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl), typeof(CallConvSuppressGCTransition)])] internal static partial void* fx_reflect_registry_find(void* r, byte* name, nuint len);
     [LibraryImport(Lib)][UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl), typeof(CallConvSuppressGCTransition)])] internal static partial void* fx_reflect_registry_find_id(void* r, ulong id);
     [LibraryImport(Lib)][UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl), typeof(CallConvSuppressGCTransition)])] internal static partial nuint fx_reflect_registry_count(void* r);

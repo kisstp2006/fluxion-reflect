@@ -258,6 +258,15 @@ public sealed unsafe class Registry : IDisposable
         fixed (byte* p = s) FluxionReflect.Check(fx_reflect_registry_alias(Handle, p, (nuint)s.Length, type.Handle));
     }
 
+    /// <summary>Takes the type called <paramref name="name"/> out, with its other names and the types built over it, so
+    /// the name can be defined again, as code loaded again lays it out otherwise. The type stays as it was for what
+    /// still holds it; a record with a field of it keeps it too, until that is retired and defined again.</summary>
+    public void Retire(string name)
+    {
+        var s = FluxionReflect.Utf8(name, stackalloc byte[256]);
+        fixed (byte* p = s) FluxionReflect.Check(fx_reflect_registry_retire(Handle, p, (nuint)s.Length));
+    }
+
     public void AddCTypes() => FluxionReflect.Check(fx_reflect_registry_add_c_types(Handle));
 
     /// <summary>C#'s primitives under C#'s names - bool, sbyte to ulong, char, Half, float, double, nint, nuint - and ReflectStr.</summary>

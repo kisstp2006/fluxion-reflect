@@ -74,6 +74,12 @@ static unsafe class Program
         var pair = r.DefineRecord("Pair", 8, 4, [new RecordField("Left", f32, 0), new RecordField("Right", f32, 4)]);
         var mood = r.DefineEnum("Mood", r.Of<int>(), [new EnumMember("Calm", 0), new EnumMember("Angry", 7)]);
         Check(pair.Size == 8 && pair.Field("Right")!.Value.Offset == 4 && mood.Member(1) == ("Angry", 7L), "a record and an enum from a given layout");
+        // Laid out otherwise, as code loaded again gives it: the older type stays for what holds it.
+        var pairs = r.ListOf(pair);
+        r.Retire("Pair");
+        Check(r.Find("Pair").IsNull && r.Find("list<Pair>").IsNull && pair.Size == 8, "a retired type's names go, the type stays");
+        var wider = r.DefineRecord("Pair", 16, 8, [new RecordField("Left", r.Of<double>(), 0), new RecordField("Right", r.Of<double>(), 8)]);
+        Check(r.Find("Pair").Equals(wider) && wider.Size == 16 && !r.ListOf(wider).Equals(pairs), "and its name is defined again");
 
         // Read and written by name and by path.
         var name = Encoding.UTF8.GetBytes("Ada");

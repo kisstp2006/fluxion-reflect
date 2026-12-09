@@ -63,6 +63,22 @@ fn void describes_c3_structs() @test
 	test::@check(r.find("usz").same(r.find("ulong")) || usz::size != 8, "usz");
 }
 
+fn void retires_a_type() @test
+{
+	Registry r = game();
+	defer r.free();
+	Type older = r.find("Vec3");
+	Type older_list = r.list_of(older)!!;
+	r.add_alias("Point", older)!!;
+	r.retire("Vec3")!!;
+	test::@check(r.find("Vec3") == (Type)null && r.find("Point") == (Type)null && r.find("list<Vec3>") == (Type)null, "its names and what is built over it go");
+	test::@check(older.name() == "Vec3" && older.size() == Vec3::size && r.find("Unit").field("position").type == older, "but it stays for what holds it");
+	FieldDesc[1] fields = { { .name = "w", .type = r.find("double") } };
+	Type newer = r.define_record(&&(RecordDesc){ .name = "Vec3", .size = 8, .alignment = 8, .fields = &fields, .field_count = 1 })!!;
+	test::@check(r.find("Vec3") == newer && newer.size() == 8 && r.list_of(newer)!! != older_list, "the name is defined again");
+	test::@check(@catch(r.retire("Vec3x")) == reflect::UNKNOWN_TYPE, "a name no type has");
+}
+
 fn void reads_and_writes() @test
 {
 	Registry r = game();

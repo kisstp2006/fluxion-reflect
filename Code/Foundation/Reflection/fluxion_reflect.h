@@ -373,6 +373,12 @@ FX_REFLECT_API fx_reflect_status fx_reflect_registry_add(fx_reflect_registry *re
 /* A second name for a type already there: "int" for int32_t. */
 FX_REFLECT_API fx_reflect_status fx_reflect_registry_alias(fx_reflect_registry *registry, const char *name, size_t len,
                                                           const fx_reflect_type *type);
+/* Takes the type of that name out of the registry, with its other names and
+ * every type built over it ("list<T>", "pointer<T>"), so the name can be
+ * defined again, as code loaded again lays it out otherwise. The type itself
+ * stays as it was for what still holds it, until the registry is destroyed;
+ * a record with a field of it keeps it too: retire and define that again. */
+FX_REFLECT_API fx_reflect_status fx_reflect_registry_retire(fx_reflect_registry *registry, const char *name, size_t len);
 FX_REFLECT_API FX_REFLECT_PURE const fx_reflect_type *fx_reflect_registry_find(const fx_reflect_registry *registry, const char *name, size_t len);
 FX_REFLECT_API FX_REFLECT_PURE const fx_reflect_type *fx_reflect_registry_find_id(const fx_reflect_registry *registry, uint64_t id);
 FX_REFLECT_API size_t fx_reflect_registry_count(const fx_reflect_registry *registry);

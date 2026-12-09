@@ -330,6 +330,7 @@ extern fn void fx_reflect_registry_destroy(Registry r);
 extern fn void fx_reflect_registry_set_namer(Registry r, NamerFn namer, void* context);
 extern fn CInt fx_reflect_registry_add(Registry r, Type t);
 extern fn CInt fx_reflect_registry_alias(Registry r, char* name, usz len, Type t);
+extern fn CInt fx_reflect_registry_retire(Registry r, char* name, usz len);
 extern fn Type fx_reflect_registry_find(Registry r, char* name, usz len);
 extern fn Type fx_reflect_registry_find_id(Registry r, ulong id);
 extern fn usz fx_reflect_registry_count(Registry r);
@@ -563,6 +564,11 @@ fn void Registry.free(self) => fx_reflect_registry_destroy(self);
 fn void Registry.set_namer(self, NamerFn namer, void* context = null) => fx_reflect_registry_set_namer(self, namer, context);
 fn void? Registry.add(self, Type t) => check(fx_reflect_registry_add(self, t));
 fn void? Registry.add_alias(self, String name, Type t) => check(fx_reflect_registry_alias(self, name.ptr, name.len, t));
+<*
+ Takes the type of that name out, with its other names and the types built over it, so the name can be defined
+ again; the type stays as it was for what still holds it.
+*>
+fn void? Registry.retire(self, String name) => check(fx_reflect_registry_retire(self, name.ptr, name.len));
 fn Type Registry.find(self, String name) => fx_reflect_registry_find(self, name.ptr, name.len);
 fn Type Registry.find_id(self, ulong id) => fx_reflect_registry_find_id(self, id);
 fn usz Registry.count(self) => fx_reflect_registry_count(self);
