@@ -331,27 +331,64 @@ public sealed unsafe class Registry : IDisposable
     {
         var names = System.Enum.GetNames<T>();
         var values = System.Enum.GetValuesAsUnderlyingType<T>();
-        var members = new fx_reflect_member_desc[names.Length];
-        var z = FluxionReflect.Z(name ?? typeof(T).Name);
+        var members = new EnumMember[names.Length];
+        for (int i = 0; i < names.Length; i++) members[i] = new(names[i], Convert.ToInt64(values.GetValue(i)));
+        return clr[typeof(T)] = DefineEnum(name ?? typeof(T).Name, Of(System.Enum.GetUnderlyingType(typeof(T))), members,
+                                           isFlags || typeof(T).IsDefined(typeof(FlagsAttribute)));
+    }
+
+    /// <summary>An enum from its members' names and values over its tag type, with nothing asked of .NET's reflection:
+    /// what a source generator writes, and what NativeAOT keeps.</summary>
+    public ReflectType DefineEnum(string name, ReflectType tag, ReadOnlySpan<EnumMember> members, bool isFlags = false)
+    {
+        var descs = new fx_reflect_member_desc[members.Length];
+        var z = FluxionReflect.Z(name);
         try
         {
-            for (int i = 0; i < names.Length; i++) members[i] = new() { name = FluxionReflect.Z(names[i]), value = Convert.ToInt64(values.GetValue(i)) };
-            fixed (fx_reflect_member_desc* m = members)
+            for (int i = 0; i < members.Length; i++) descs[i] = new() { name = FluxionReflect.Z(members[i].Name), value = members[i].Value };
+            fixed (fx_reflect_member_desc* m = descs)
             {
-                var d = new fx_reflect_enum_desc
-                {
-                    name = z, tag = Of(System.Enum.GetUnderlyingType(typeof(T))).Handle, members = m, member_count = (nuint)members.Length,
-                    is_flags = (byte)(isFlags || typeof(T).IsDefined(typeof(FlagsAttribute)) ? 1 : 0),
-                };
+                var d = new fx_reflect_enum_desc { name = z, tag = tag.Handle, members = m, member_count = (nuint)descs.Length, is_flags = (byte)(isFlags ? 1 : 0) };
                 void* t;
                 FluxionReflect.Check(fx_reflect_registry_define_enum(Handle, &d, &t));
-                return clr[typeof(T)] = new(t);
+                return new(t);
             }
         }
         finally
         {
             NativeMemory.Free(z);
-            foreach (var m in members) NativeMemory.Free(m.name);
+            foreach (var m in descs) NativeMemory.Free(m.name);
+        }
+    }
+
+    /// <summary>A record from its size, alignment and fields at their offsets, with nothing asked of .NET's
+    /// reflection: a struct whose layout a source generator wrote.</summary>
+    public ReflectType DefineRecord(string name, int size, int alignment, ReadOnlySpan<RecordField> fields, ReflectType @base = default)
+    {
+        var descs = new fx_reflect_field_desc[fields.Length];
+        var z = FluxionReflect.Z(name);
+        try
+        {
+            for (int i = 0; i < fields.Length; i++)
+            {
+                if (fields[i].Type.IsNull) throw new ReflectException(ReflectStatus.UnknownType, $"{name}.{fields[i].Name}: no type");
+                descs[i] = new() { name = FluxionReflect.Z(fields[i].Name), type = fields[i].Type.Handle, offset = (nuint)fields[i].Offset };
+            }
+            fixed (fx_reflect_field_desc* f = descs)
+            {
+                var d = new fx_reflect_record_desc
+                {
+                    name = z, size = (nuint)size, alignment = (nuint)alignment, @base = @base.Handle, fields = f, field_count = (nuint)descs.Length,
+                };
+                void* t;
+                FluxionReflect.Check(fx_reflect_registry_define_record(Handle, &d, &t));
+                return new(t);
+            }
+        }
+        finally
+        {
+            NativeMemory.Free(z);
+            foreach (var f in descs) NativeMemory.Free(f.name);
         }
     }
 
@@ -802,3 +839,9 @@ public sealed unsafe class CompiledPath : IDisposable
         handle = null;
     }
 }
+
+/// <summary>An enum's member: its name and value.</summary>
+public readonly record struct EnumMember(string Name, long Value);
+
+/// <summary>A record's field: its name, its type and where it is in the record.</summary>
+public readonly record struct RecordField(string Name, ReflectType Type, int Offset);

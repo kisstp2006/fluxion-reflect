@@ -70,6 +70,11 @@ static unsafe class Program
         Check(r.Find("Team").Member(1).Name == "Blue", "enum");
         Check(unit.Describe().Contains("Health"), "describe: " + unit.Describe());
 
+        // Described from a layout given, as a generator writes it.
+        var pair = r.DefineRecord("Pair", 8, 4, [new RecordField("Left", f32, 0), new RecordField("Right", f32, 4)]);
+        var mood = r.DefineEnum("Mood", r.Of<int>(), [new EnumMember("Calm", 0), new EnumMember("Angry", 7)]);
+        Check(pair.Size == 8 && pair.Field("Right")!.Value.Offset == 4 && mood.Member(1) == ("Angry", 7L), "a record and an enum from a given layout");
+
         // Read and written by name and by path.
         var name = Encoding.UTF8.GetBytes("Ada");
         fixed (byte* n = name)

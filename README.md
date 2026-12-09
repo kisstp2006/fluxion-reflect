@@ -48,6 +48,7 @@ using var r = new Registry();
 r.AddClrTypes();
 r.Record<Vec3>();                      // System.Reflection lists the fields
 var unit = r.Record<Unit>();
+var pair = r.DefineRecord("Pair", 8, 4, [new("Left", f32, 0), new("Right", f32, 4)]);  // a layout a generator wrote: no reflection
 
 var v = Value.Of(unit, ref u);
 v.Path("Position.Y").SetDouble(2.5);
